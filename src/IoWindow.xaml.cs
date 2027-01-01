@@ -23,10 +23,11 @@ public partial class IoWindow : Window
     private string Disk => Drives.SelectedIndex > 0 ? IoStore.Id(_disks[Drives.SelectedIndex - 1]) : null;
     private long Amount(IoRow r) => _read ? r.Read : r.Write;
     private sealed record Rank(string Name, long Write, long Read, long Writes, long Reads, double Share,
-        string[] Cells, Brush Brush)
+        long CachedWrite, string[] Cells, Brush Brush)
     {
         public double WriteMb => Write / 1e6;
         public double ReadMb => Read / 1e6;
+        public double CachedMb => CachedWrite / 1e6;
     }
     private List<Rank> _ranks = [];
 
@@ -96,7 +97,9 @@ public partial class IoWindow : Window
             Export.IsEnabled = true;
             Hint.Foreground = lost > 0 ? Brushes.LightSalmon : (Brush)FindResource("Muted");
             string info = lost == 0 ? "" : $"丢失 {lost:N0} 个事件，数据不完整   ·   ";
-            Hint.Text = info + IoService.Status + "   ·   同名进程合并，每分钟更新。两层分开统计，不能相加。" +
+            Hint.Text = info + IoService.Status + "   ·   " + (layer == IoLayer.Disk
+                ? "回写估算已包含在写入量内。无法追溯的保留在 System，查看应用写入请切换到“文件请求”。"
+                : "按应用统计成功的文件请求，每分钟更新。与物理磁盘数据不能相加。") +
                 (disk == null ? " 未定位的卷单独列出。" : "");
         }
         catch (Exception ex)
@@ -131,7 +134,7 @@ public partial class IoWindow : Window
                 var cells = cross ? disks.Select(d => g.Where(r => r.Disk == d.Item1).Sum(Amount))
                     .Select(v => v == 0 ? "—" : (v / 1e6).ToString("N2")).ToArray() : [];
                 return new Rank(g.Key, g.Sum(r => r.Write), g.Sum(r => r.Read), g.Sum(r => r.Writes), g.Sum(r => r.Reads),
-                    total == 0 ? 0 : (double)g.Sum(Amount) / total, cells,
+                    total == 0 ? 0 : (double)g.Sum(Amount) / total, g.Sum(r => r.CachedWrite), cells,
                     (Brush)new BrushConverter().ConvertFromString(_colors[Math.Min(i, 10)]));
             }).ToList();
         Names.Text = $"{_ranks.Count:N0} 个进程";
@@ -157,6 +160,8 @@ public partial class IoWindow : Window
         else
         {
             Column("写入 MB","WriteMb",103,"{0:N2}");
+            if (Layer == IoLayer.Disk)
+                Column("其中回写 MB","CachedMb",106,"{0:N2}","根据应用写入范围与系统回写事件匹配估算，已计入写入量。");
             Column("读取 MB","ReadMb",103,"{0:N2}");
             Column("写入次数","Writes",92,"{0:N0}");
             Column("读取次数","Reads",92,"{0:N0}");
@@ -220,6 +225,7 @@ public partial class IoWindow : Window
         var settings = App.Settings;
         bool minute = (end - from).TotalDays == 1 && from >= DateTime.Today.AddDays(-89);
         TrendTitle.Text = $"{row.Name}   ·   {(minute ? "每分钟" : "每日")}读写量（MB）";
+        if (row.CachedWrite > 0) TrendTitle.Text += $"   ·   其中系统回写约 {Size(row.CachedWrite)}";
         try
         {
             var series = minute ? await Task.Run(() => IoStore.Query(settings, from, end, layer, disk, row.Name, true))

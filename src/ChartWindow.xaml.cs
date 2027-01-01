@@ -167,8 +167,8 @@ public partial class ChartWindow : Window
             string Top(IoLayer layer)
             {
                 var names = rows.Where(r => r.Layer == layer && r.Write > 0).GroupBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
-                    .Select(g => (Name:g.Key, Amount:g.Sum(x => x.Write))).OrderByDescending(p => p.Amount)
-                    .Take(3).Select(p => $"{p.Name} {p.Amount / 1e6:N2} MB").ToArray();
+                    .Select(g => (Name:g.Key, Amount:g.Sum(x => x.Write), Cache:g.Any(x => x.CachedWrite > 0))).OrderByDescending(p => p.Amount)
+                    .Take(3).Select(p => $"{p.Name} {p.Amount / 1e6:N2} MB{(p.Cache ? "（含回写估算）" : "")}").ToArray();
                 return names.Length == 0 ? "无达标明细" : string.Join("  /  ", names);
             }
             IntervalWriters.Text = $"写入前三  {start:HH:mm}–{end:HH:mm}（按分钟）   ·   文件请求  {Top(IoLayer.File)}\n" +

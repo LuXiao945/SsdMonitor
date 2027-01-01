@@ -17,13 +17,16 @@ internal sealed class IoAmount
     public long Write { get; set; }
     public long Reads { get; set; }
     public long Writes { get; set; }
+    public long CachedWrite { get; set; }
 }
 internal record IoItem(IoKey Key, IoAmount Amount);
 internal record IoBatch(List<IoItem> Items, long Lost, string Error = null);
 
 internal sealed class IoTrace : IDisposable
 {
-    private readonly Dictionary<ulong, (IoKey Key, bool Write, long Size)> _requests = new();
+    private readonly record struct Request(IoKey Key, bool Write, long Size, ulong File, int PathHash, long Offset);
+    private readonly Dictionary<ulong, Request> _requests = new();
+    private readonly WriteBackTracker _cache = new();
     private readonly object _gate = new();
     private Dictionary<IoKey, IoAmount> _pending = new();
     private readonly Dictionary<int, string> _names = new();
@@ -51,10 +54,17 @@ internal sealed class IoTrace : IDisposable
             parser.ThreadStop += e => _threads.Remove(e.ThreadID);
             parser.DiskIORead += e => Disk(e, false);
             parser.DiskIOWrite += e => Disk(e, true);
+            parser.FileIOFileDelete += e => _cache.Forget(e.FileKey);
             parser.FileIOOperationEnd += e =>
             {
+                _cache.End(e.IrpPtr);
                 if (_requests.Remove(e.IrpPtr, out var request) && (int)e.NtStatus >= 0)
+                {
                     Add(request.Key, request.Write, request.Size);
+                    if (request.Write)
+                        _cache.Record(request.File, request.PathHash, request.Key.Disk, request.Key.Name,
+                            request.Offset, request.Size, e.TimeStampRelativeMSec);
+                }
             };
             parser.FileIORead += e => FileRequest(e, false);
             parser.FileIOWrite += e => FileRequest(e, true);
@@ -87,13 +97,23 @@ internal sealed class IoTrace : IDisposable
 
     private void Disk(DiskIOTraceData e, bool write)
     {
-        Add(Key(e.TimeStamp, e.DiskNumber, IoLayer.Disk, e.ProcessID, e.ThreadID), write, (uint)e.TransferSize);
+        var key = Key(e.TimeStamp, e.DiskNumber, IoLayer.Disk, e.ProcessID, e.ThreadID);
+        string owner = write && ((int)e.IrpFlags & 2) != 0
+            ? _cache.Consume(e.FileKey, e.ThreadID, e.DiskNumber, (uint)e.TransferSize, e.TimeStampRelativeMSec) : null;
+        bool attributed = owner != null && key.Name == "System";
+        if (attributed) key = key with { Name = owner };
+        Add(key, write, (uint)e.TransferSize, attributed);
     }
 
     private void FileRequest(FileIOReadWriteTraceData e, bool write)
     {
-        // 排除内存管理器的分页 I/O，避免把缓存落盘再次计入应用文件请求。
-        if ((e.IoFlags & 2) != 0) return;
+        // 分页写仅用于追溯物理写入，不再计入文件请求层。
+        if ((e.IoFlags & 2) != 0)
+        {
+            if (write) _cache.Begin(e.FileKey, PathHash(e.FileName), e.ThreadID, e.IrpPtr,
+                e.Offset, (uint)e.IoSize, e.TimeStampRelativeMSec);
+            return;
+        }
         var path = e.FileName;
         int disk = Volatile.Read(ref _volumes).Resolve(path);
         if (disk == -2) return;
@@ -102,9 +122,13 @@ internal sealed class IoTrace : IDisposable
         {
             lock (_gate) _skipped += _requests.Count;
             _requests.Clear();
+            _cache.Reset();
         }
-        _requests[e.IrpPtr] = (Key(e.TimeStamp, disk, IoLayer.File, e.ProcessID, e.ThreadID), write, (uint)e.IoSize);
+        _requests[e.IrpPtr] = new(Key(e.TimeStamp, disk, IoLayer.File, e.ProcessID, e.ThreadID), write,
+            (uint)e.IoSize, write && (e.IoFlags & 1) == 0 ? e.FileKey : 0, write ? PathHash(path) : 0, e.Offset);
     }
+
+    private static int PathHash(string path) => string.IsNullOrEmpty(path) ? 0 : StringComparer.OrdinalIgnoreCase.GetHashCode(path);
 
     private IoKey Key(DateTime time, int disk, IoLayer layer, int pid, int tid)
     {
@@ -113,7 +137,7 @@ internal sealed class IoTrace : IDisposable
         return new IoKey(time.Ticks / TimeSpan.TicksPerMinute, disk, layer, name);
     }
 
-    private void Add(IoKey key, bool write, long bytes)
+    private void Add(IoKey key, bool write, long bytes, bool attributed = false)
     {
         if (bytes <= 0) return;
         lock (_gate)
@@ -125,6 +149,7 @@ internal sealed class IoTrace : IDisposable
             }
             if (write) { a.Write += bytes; a.Writes++; }
             else { a.Read += bytes; a.Reads++; }
+            if (attributed) a.CachedWrite += bytes;
         }
     }
 

@@ -36,7 +36,8 @@ class Program
             Environment.ExitCode = TemperatureHost.Run(args);
             return;
         }
-        if (args.SequenceEqual(["--test-io"]))
+        bool cached = args.SequenceEqual(["--test-cache"]);
+        if (cached || args.SequenceEqual(["--test-io"]))
         {
             using var trace = new TemperatureHost();
             trace.Start(traceOnly: true);
@@ -44,22 +45,40 @@ class Program
             Check(begun.Error == null, begun.Error);
             Thread.Sleep(1400);
             string path = Path.Combine(AppContext.BaseDirectory, $"trace-{Guid.NewGuid():N}.tmp");
-            using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read, 65536,
-                FileOptions.DeleteOnClose | FileOptions.WriteThrough))
+            try
             {
+                using var file = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read, 65536,
+                    cached ? FileOptions.None : FileOptions.DeleteOnClose | FileOptions.WriteThrough);
                 byte[] block = new byte[1048576];
                 Random.Shared.NextBytes(block);
-                for (int i = 0; i < 8; i++) file.Write(block);
-                file.Flush(true);
+                for (int i = 0; i < (cached ? 64 : 8); i++) file.Write(block);
+                if (!cached) file.Flush(true);
                 file.Position = 0;
                 file.ReadExactly(block);
+                file.Dispose();
+                if (cached)
+                {
+                    // 模拟下载器写完即关闭句柄，让缓存管理器独立落盘。
+                    Thread.Sleep(13000);
+                    using var reopen = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.Read);
+                    reopen.Flush(true);
+                }
                 Thread.Sleep(3200);
             }
+            finally { if (File.Exists(path)) File.Delete(path); }
             var batch = trace.Trace(stop:true);
             Console.WriteLine($"ETW rows={batch.Items.Count}, lost={batch.Lost}, error={batch.Error}");
             var own = batch.Items.Where(i => i.Key.Name.Contains("ChartProbe", StringComparison.OrdinalIgnoreCase)).ToArray();
             foreach (var item in own)
-                Console.WriteLine($"ChartProbe {item.Key.Layer} disk={item.Key.Disk} write={item.Amount.Write}, read={item.Amount.Read}");
+                Console.WriteLine($"ChartProbe {item.Key.Layer} disk={item.Key.Disk} write={item.Amount.Write}, read={item.Amount.Read}, cached={item.Amount.CachedWrite}");
+            if (cached)
+            {
+                var files = own.Where(i => i.Key.Layer == IoLayer.File).Sum(i => i.Amount.Write);
+                var physicalBytes = own.Where(i => i.Key.Layer == IoLayer.Disk).Sum(i => i.Amount.Write);
+                var recovered = own.Sum(i => i.Amount.CachedWrite);
+                Check(files == 64L * 1048576 && recovered > 0 && recovered <= physicalBytes && physicalBytes < 66L * 1048576,
+                    "未观察到可追溯的系统缓存回写或发生重复统计");
+            }
             Check(own.Any(i => i.Key.Layer == IoLayer.File && i.Key.Disk >= 0 && i.Amount.Write > 0) &&
                 own.Any(i => i.Key.Layer == IoLayer.Disk && i.Key.Disk >= 0 && i.Amount.Write > 0), "本进程的两层写入定位未通过");
             return;
@@ -301,8 +320,8 @@ class Program
         ((TextBox)main.FindName("LogBox")).Text = "[14:30:00] 开始记录，间隔 30 分钟，共 2 块硬盘\n[15:00:00] 已记录 2 块硬盘";
         RenderWindow(main, "main", 984, 718);
         RenderWindow(main, "main-small", 664, 461);
-        var release = new PublishedVersion("v2.1.0", GitHubUpdates.Parse("v2.1.0"),
-            new ReleaseAsset("SsdMonitor-2.1.0-win-x64.zip", 7300000, new string('A', 64)));
+        var release = new PublishedVersion("v1.0.1", GitHubUpdates.Parse("v1.0.1"),
+            new ReleaseAsset("SsdMonitor-1.0.1-win-x64.zip", 7300000, new string('A', 64)));
         main.ShowAvailableUpdate(release, previewSingleFile: true);
         RenderWindow(main, "update", 984, 718);
         RenderWindow(main, "update-small", 664, 461);

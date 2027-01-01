@@ -5,7 +5,7 @@ using ClosedXML.Excel;
 namespace SsdMonitor;
 
 internal record IoRow(DateTime Time, string Disk, string Model, IoLayer Layer, string Name,
-    long Read, long Write, long Reads, long Writes);
+    long Read, long Write, long Reads, long Writes, long CachedWrite = 0);
 
 internal static class IoStore
 {
@@ -33,6 +33,8 @@ internal static class IoStore
                 name TEXT COLLATE NOCASE, r INTEGER,w INTEGER,rc INTEGER,wc INTEGER,
                 PRIMARY KEY(day,disk,layer,name)) WITHOUT ROWID;
             CREATE TABLE IF NOT EXISTS report(day INTEGER PRIMARY KEY, lost INTEGER, dirty INTEGER);
+            CREATE TABLE IF NOT EXISTS writeback(day INTEGER, stamp INTEGER, disk TEXT,
+                name TEXT COLLATE NOCASE, bytes INTEGER, PRIMARY KEY(day,disk,name,stamp)) WITHOUT ROWID;
             """;
         setup.ExecuteNonQuery();
         return db;
@@ -43,6 +45,15 @@ internal static class IoStore
         var map = disks.Where(d => d.DriveIndex >= 0).DistinctBy(d => d.DriveIndex).ToDictionary(d => d.DriveIndex);
         using var db = Open(s);
         using var tx = db.BeginTransaction();
+        // 单独保存已计入物理写入的回写子集，保持 2.0.0 的原表结构。-1 表示日汇总。
+        using var cache = db.CreateCommand();
+        cache.Transaction = tx;
+        cache.CommandText = """
+            INSERT INTO writeback VALUES($day,$t,$disk,$name,$bytes),($day,-1,$disk,$name,$bytes)
+                ON CONFLICT DO UPDATE SET bytes=bytes+$bytes;
+            """;
+        foreach (var key in new[] { "$day","$t","$disk","$name","$bytes" })
+            cache.Parameters.Add(key, key is "$name" or "$disk" ? SqliteType.Text : SqliteType.Integer);
         using var write = db.CreateCommand();
         write.Transaction = tx;
         write.CommandText = """
@@ -73,6 +84,12 @@ internal static class IoStore
             p["$rc"].Value = a.Reads;
             p["$wc"].Value = a.Writes;
             write.ExecuteNonQuery();
+            if (k.Layer == IoLayer.Disk && a.CachedWrite > 0)
+            {
+                foreach (SqliteParameter param in cache.Parameters)
+                    param.Value = param.ParameterName == "$bytes" ? a.CachedWrite : p[param.ParameterName].Value;
+                cache.ExecuteNonQuery();
+            }
         }
         if (batch.Lost > 0) days.Add(today);
         foreach (long day in days)
@@ -100,6 +117,10 @@ internal static class IoStore
                 (SELECT 1 FROM daily d WHERE d.day=minute.day AND d.disk=minute.disk AND d.layer=minute.layer
                     AND d.name=minute.name AND d.w < $min);
             DELETE FROM daily WHERE day < $today AND w < $min AND day IN (SELECT day FROM report WHERE dirty=1);
+            DELETE FROM writeback WHERE day < $cutoff AND stamp >= 0;
+            DELETE FROM writeback WHERE day IN (SELECT day FROM report WHERE dirty=1 AND day<$today)
+                AND NOT EXISTS (SELECT 1 FROM daily d WHERE d.day=writeback.day AND d.disk=writeback.disk
+                    AND d.layer=1 AND d.name=writeback.name);
             """;
         clean.Parameters.AddWithValue("$today", Minute(now.Date));
         clean.Parameters.AddWithValue("$cutoff", Minute(now.Date.AddDays(-89)));
@@ -119,8 +140,10 @@ internal static class IoStore
         string stamp = minutes ? "m.stamp" : "d.day";
         string join = minutes ? "JOIN minute m USING(day,disk,layer,name)" : "";
         cmd.CommandText = $"""
-            SELECT {stamp},d.disk,d.model,d.layer,d.name,{a}.r,{a}.w,{a}.rc,{a}.wc
+            SELECT {stamp},d.disk,d.model,d.layer,d.name,{a}.r,{a}.w,{a}.rc,{a}.wc,COALESCE(b.bytes,0)
             FROM daily d {join}
+            LEFT JOIN writeback b ON d.layer=1 AND b.day=d.day AND b.disk=d.disk AND b.name=d.name
+                AND b.stamp={(minutes ? "m.stamp" : "-1")}
             WHERE d.day >= $first AND d.day < $end AND d.w >= $min
               AND {stamp} >= $start AND {stamp} < $end
               AND ($layer IS NULL OR d.layer=$layer) AND ($disk IS NULL OR d.disk=$disk)
@@ -137,7 +160,7 @@ internal static class IoStore
         using var reader = cmd.ExecuteReader();
         while (reader.Read()) rows.Add(new(new DateTime(reader.GetInt64(0) * TimeSpan.TicksPerMinute),
             reader.GetString(1), reader.GetString(2), (IoLayer)reader.GetInt32(3), reader.GetString(4),
-            reader.GetInt64(5), reader.GetInt64(6), reader.GetInt64(7), reader.GetInt64(8)));
+            reader.GetInt64(5), reader.GetInt64(6), reader.GetInt64(7), reader.GetInt64(8), reader.GetInt64(9)));
         return rows;
     }
 
@@ -186,11 +209,15 @@ internal static class IoStore
         {
             var sheet = book.Worksheets.Add(layer == IoLayer.File ? "文件请求" : "物理磁盘");
             sheet.Cell(1, 1).Value = $"每日每盘每进程写入至少 {s.MinDailyWriteMb:g} MB · 两层数据不可相加 · 丢失事件 {lost:N0}";
-            sheet.Range("A1:I1").Merge().Style.Font.Bold = true;
+            int columns = layer == IoLayer.Disk ? 10 : 9;
+            if (layer == IoLayer.Disk)
+                sheet.Cell(1, 1).Value = sheet.Cell(1, 1).GetString() + " · 回写估算已计入写入量，无法追溯的保留原进程";
+            sheet.Range(1,1,1,columns).Merge().Style.Font.Bold = true;
             string[] headers = ["日期","物理磁盘","序列号","进程","写入 MB","读取 MB","写入次数","读取次数","写入占比"];
             for (int i = 0; i < headers.Length; i++) sheet.Cell(2, i + 1).Value = headers[i];
-            sheet.Range("A2:I2").Style.Fill.BackgroundColor = XLColor.FromHtml("#183854");
-            sheet.Range("A2:I2").Style.Font.FontColor = XLColor.White;
+            if (layer == IoLayer.Disk) sheet.Cell(2,10).Value = "其中系统回写估算 MB";
+            sheet.Range(2,1,2,columns).Style.Fill.BackgroundColor = XLColor.FromHtml("#183854");
+            sheet.Range(2,1,2,columns).Style.Font.FontColor = XLColor.White;
             int n = 3;
             foreach (var group in rows.Where(r => r.Layer == layer).GroupBy(r => (r.Time, r.Disk)))
             {
@@ -206,6 +233,7 @@ internal static class IoStore
                     sheet.Cell(n, 7).Value = row.Writes;
                     sheet.Cell(n, 8).Value = row.Reads;
                     sheet.Cell(n, 9).Value = total == 0 ? 0 : row.Write / total;
+                    if (layer == IoLayer.Disk) sheet.Cell(n,10).Value = row.CachedWrite / 1e6;
                     n++;
                 }
             }
@@ -214,7 +242,12 @@ internal static class IoStore
             sheet.Column(1).Style.DateFormat.Format = "yyyy-mm-dd";
             sheet.Columns(5,6).Style.NumberFormat.Format = "#,##0.000";
             sheet.Column(9).Style.NumberFormat.Format = "0.00%";
-            sheet.Range(2,1,Math.Max(2,n-1),9).SetAutoFilter();
+            if (layer == IoLayer.Disk)
+            {
+                sheet.Column(10).Width = 26;
+                sheet.Column(10).Style.NumberFormat.Format = "#,##0.000";
+            }
+            sheet.Range(2,1,Math.Max(2,n-1),columns).SetAutoFilter();
             sheet.SheetView.FreezeRows(2);
         }
         string tmp = path + "." + Guid.NewGuid().ToString("N") + ".xlsx";

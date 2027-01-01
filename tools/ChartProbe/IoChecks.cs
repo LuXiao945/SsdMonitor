@@ -11,8 +11,39 @@ internal static class IoChecks
         if (!ok) throw new InvalidOperationException(message);
     }
 
+    private static void CheckWriteBack()
+    {
+        var cache = new WriteBackTracker();
+        void Write(long offset, string owner = "steam.exe") => cache.Record(7, 42, 3, owner, offset, 4096, 1);
+        void Flush(long offset, long size = 4096, double now = 2) => cache.Begin(7, 42, 10, 11, offset, size, now);
+        string Transfer(int disk = 3, long size = 4096, double now = 3) => cache.Consume(7, 10, disk, size, now);
+        Write(4096); Write(0); Write(8192);
+        Flush(4096,8192);
+        Check(cache.Consume(7,12,3,4096,3)==null && Transfer()=="steam.exe" && Transfer()=="steam.exe" &&
+            Transfer()==null,"回写拆分、线程或重复归属错误");
+        Flush(0);
+        Check(Transfer()=="steam.exe","乱序回写丢失");
+        Write(0); Flush(0);
+        Check(Transfer(2)==null,"不应跨盘归属");
+        Write(0); Flush(0); cache.End(11);
+        Check(Transfer()==null,"已结束请求被复用");
+        Write(0); Flush(4096);
+        Check(Transfer()==null,"未写入的范围被认领");
+        Write(4096,"other.exe"); Flush(0);
+        Check(Transfer()==null,"共享文件误归属");
+        cache.Forget(7); Write(0); Flush(0,4096,130000);
+        Check(Transfer(now:130001)==null,"过期写入误归属");
+        Write(0); cache.Begin(7,43,10,11,0,4096,2);
+        Check(Transfer()==null,"文件标识复用误归属");
+        Write(0); Write(8192); Flush(8192,8192);
+        Check(Transfer()==null,"未完整覆盖的回写误归属");
+        Flush(0);
+        Check(Transfer()=="steam.exe","文件尾回写导致无关区间丢失");
+    }
+
     internal static void Run(Action<Window, string, int, int> render)
     {
+        CheckWriteBack();
         var root = Path.Combine(AppContext.BaseDirectory, "fakedata", "io-" + Guid.NewGuid().ToString("N"));
         var old = App.Settings;
         var previous = SynchronizationContext.Current;
@@ -39,6 +70,14 @@ internal static class IoChecks
             settings.MinDailyWriteMb = 0;
             Check(IoStore.Query(settings,today,end).Count == 4, "读取进程未显示");
             settings.MinDailyWriteMb = 50;
+            var delayed = Item(1,"steam.exe",25_000_000,now,IoLayer.Disk);
+            delayed.Amount.CachedWrite = 20_000_000;
+            Save(delayed);
+            Save(delayed with { Key = delayed.Key with { Minute = delayed.Key.Minute + 1 } });
+            var steam = IoStore.Query(settings,today,end,IoLayer.Disk,hdd.Serial,"steam.exe").Single();
+            Check(steam.Write == 50_000_000 && steam.CachedWrite == 40_000_000 &&
+                IoStore.Query(settings,today,end,IoLayer.Disk,hdd.Serial,"steam.exe",true).Sum(r=>r.CachedWrite)==40_000_000,
+                "缓存回写跨分钟或日汇总错误");
             Save(Item(1,"old.exe",70_000_000,now.AddDays(-91)),Item(1,"small.exe",49999999,now.AddDays(-1)));
             IoStore.Maintain(settings, now);
             Check(IoStore.Query(settings,today.AddDays(-100),today).Count == 1 &&
@@ -62,6 +101,8 @@ internal static class IoChecks
             string file = Path.Combine(root, $"进程读写_{today:yyyy-MM-dd}.xlsx");
             using (var wb = new XLWorkbook(file))
                 Check(wb.Worksheets.Count == 2 && wb.Worksheet("物理磁盘").LastRowUsed().RowNumber() > 2 &&
+                    wb.Worksheet("物理磁盘").RowsUsed().Any(r=>r.Cell(4).GetString()=="steam.exe" &&
+                        r.Cell(5).GetDouble()==50 && r.Cell(10).GetDouble()==40) &&
                     wb.Worksheet("文件请求").Column(3).CellsUsed().Any(c => c.GetString() == "FAKE1") &&
                     wb.Worksheet("文件请求").Column(3).CellsUsed().Any(c => c.GetString() == "FAKE0"),"日报内容错误");
             var win = new IoWindow(hdd,disks);
@@ -84,6 +125,10 @@ internal static class IoChecks
             ((ListBox)win.FindName("Periods")).SelectedIndex = 2;
             Wait();
             render(win,"io-disk",1110,759);
+            ((ComboBox)win.FindName("Drives")).SelectedIndex = 2;
+            Wait();
+            Check(grid.Columns.Count == 7,"物理磁盘缺少回写列");
+            render(win,"io-cache",1110,759);
             win.Close();
             string rec = DailyExporter.RecordFile(root,today,ssd.Serial);
             Directory.CreateDirectory(Path.GetDirectoryName(rec));
