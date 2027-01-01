@@ -17,6 +17,9 @@ public partial class ChartWindow : Window
     private readonly ContentControl[] _cards;
     private ChartModelBuilder.HistoryCharts _charts;
     private DateTime? _pinned;
+    private RecordEntry _writerPoint;
+    private int _lookup;
+    private bool _hasIo;
     public TranslateTransform CursorPosition { get; } = new(-2, 0);
 
     public ChartWindow(DiskInfo disk)
@@ -35,7 +38,7 @@ public partial class ChartWindow : Window
 
         _autoRefresh.Tick += (_, _) => Refresh(keepView: true);
         _autoRefresh.Start();
-        Closed += (_, _) => _autoRefresh.Stop();
+        Closed += (_, _) => { _autoRefresh.Stop(); _lookup++; };
         SizeChanged += (_, _) => ShowLatest();
         Refresh();
     }
@@ -83,6 +86,10 @@ public partial class ChartWindow : Window
             var charts = ChartModelBuilder.BuildCharts(records, settings.IntervalSeconds);
             if (keepView && _charts?.Timeline.View is { } view) charts.Timeline.SetView(view);
             _charts = charts;
+            _hasIo = System.IO.File.Exists(IoStore.PathFor(settings));
+            IntervalWriters.Visibility = _hasIo ? Visibility.Visible : Visibility.Collapsed;
+            _writerPoint = null;
+            _lookup++;
             DataContext = charts;
             UpdateTrends();
             TxtSummary.Text = $"{records.Count:N0} 条采样";
@@ -127,6 +134,7 @@ public partial class ChartWindow : Window
         CpuName.Text = ProcessName(sample?.Leaders?.Cpu);
         GpuName.Text = ProcessName(sample?.Leaders?.Gpu);
         DiskName.Text = ProcessName(sample?.Leaders?.Disk);
+        ShowWriters(sample);
         TxtHint.Text = _pinned == null
             ? "移动鼠标对照采样值     ·     单击固定     ·     滚轮缩放     ·     右键平移"
             : "单击其他位置切换     ·     再次单击同一点或按 Esc 取消固定";
@@ -135,6 +143,39 @@ public partial class ChartWindow : Window
         static string Amount(double? gb) => gb.HasValue ? ChartModelBuilder.FormatGb(gb.Value) : "—";
         string ProcessName(string name) => sample == null ? "—" : sample.Leaders == null ? "未记录"
             : name switch { null => "不可用", "" => "空闲", _ => name };
+    }
+
+    private async void ShowWriters(RecordEntry sample)
+    {
+        if (sample != null && _writerPoint == sample) return;
+        _writerPoint = sample;
+        int turn = ++_lookup;
+        if (!_hasIo) return;
+        IntervalWriters.Text = sample == null ? "该时段无对应采样" : "正在读取该时段的写入排行…";
+        if (sample == null) return;
+        var previous = _charts.Timeline.Previous(sample);
+        var end = new DateTime(IoStore.Minute(sample.Time) * TimeSpan.TicksPerMinute);
+        var start = previous == null ? end : new DateTime(IoStore.Minute(previous.Time) * TimeSpan.TicksPerMinute);
+        if (start == end) end = end.AddMinutes(1);
+        try
+        {
+            await Task.Delay(105);
+            if (turn != _lookup) return;
+            var settings = App.Settings;
+            var rows = await Task.Run(() => IoStore.Query(settings, start, end, null, IoStore.Id(_disk), minutes: true));
+            if (turn != _lookup) return;
+            string Top(IoLayer layer)
+            {
+                var names = rows.Where(r => r.Layer == layer && r.Write > 0).GroupBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
+                    .Select(g => (Name:g.Key, Amount:g.Sum(x => x.Write))).OrderByDescending(p => p.Amount)
+                    .Take(3).Select(p => $"{p.Name} {p.Amount / 1e6:N2} MB").ToArray();
+                return names.Length == 0 ? "无达标明细" : string.Join("  /  ", names);
+            }
+            IntervalWriters.Text = $"写入前三  {start:HH:mm}–{end:HH:mm}（按分钟）   ·   文件请求  {Top(IoLayer.File)}\n" +
+                $"物理磁盘  {Top(IoLayer.Disk)}";
+            IntervalWriters.Visibility = Visibility.Visible;
+        }
+        catch { if (turn == _lookup) IntervalWriters.Text = "进程明细读取失败"; }
     }
 
     private void OnChartKeyDown(object sender, KeyEventArgs e)

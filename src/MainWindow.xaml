@@ -142,6 +142,8 @@
                                                 <TextBlock Text="历史图表"/>
                                             </StackPanel>
                                         </Button>
+                                        <Button DockPanel.Dock="Right" Click="BtnAnalyze_Click" VerticalAlignment="Center" Padding="11,6"
+                                                Margin="8,0,0,0" Content="写入分析" Foreground="{StaticResource Accent}" ToolTip="文件请求、物理磁盘读写、进程排行与 Excel 报表"/>
                                         <Button DockPanel.Dock="Right" Click="BtnSmart_Click" VerticalAlignment="Center" Padding="13,6"
                                                 ToolTip="读取并查看这块硬盘的 SMART 信息" Content="SMART" FontWeight="SemiBold"/>
                                         <StackPanel DockPanel.Dock="Right" Visibility="{Binding SnapshotVisible}" Margin="0,0,18,0"
@@ -215,6 +217,7 @@
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,7">
                     <Path Style="{StaticResource Glyph}" Stroke="{StaticResource Muted}" Data="M2 2 L7 7 L2 12 M9 12 H16"/>
                     <TextBlock Text="运行日志" FontWeight="SemiBold" Foreground="#CFDBED"/>
+                    <TextBlock x:Name="IoState" Style="{StaticResource Caption}" Margin="22,0,0,0" MaxWidth="440" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                 </StackPanel>
                 <TextBox x:Name="LogBox" IsReadOnly="True" Background="Transparent" BorderThickness="0" Padding="0"
                          Foreground="#A4B6CD" FontFamily="Consolas, Microsoft YaHei UI" FontSize="12"

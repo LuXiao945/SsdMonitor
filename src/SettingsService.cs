@@ -52,6 +52,7 @@ public static class SettingsService
         if (string.IsNullOrWhiteSpace(s.DataPath))
             s.DataPath = DefaultDataPath;
         if (s.IntervalValue <= 0) s.IntervalValue = 30;
+        if (!double.IsFinite(s.MinDailyWriteMb) || s.MinDailyWriteMb < 0 || s.MinDailyWriteMb > 1e9) s.MinDailyWriteMb = 50;
         if (s.IntervalUnit != "秒" && s.IntervalUnit != "分钟") s.IntervalUnit = "分钟";
         if (s.BackgroundMode != "纯色" && s.BackgroundMode != "图片") s.BackgroundMode = "纯色";
         if (string.IsNullOrWhiteSpace(s.BackgroundColor)) s.BackgroundColor = "#FF0C121E";

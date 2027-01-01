@@ -90,6 +90,7 @@ public partial class App : System.Windows.Application
         var win = new MainWindow();
         MainWindow = win;
         CpuTemperatureReader.Host.Start();
+        IoService.Configure(Settings);
         win.Show();
         if (UpdateInstall.Acknowledge(e.Args) is string message)
             win.ReportUpdateResult(message);
@@ -97,7 +98,11 @@ public partial class App : System.Windows.Application
 
     protected override void OnExit(ExitEventArgs e)
     {
-        if (_normalInstance) CpuTemperatureReader.Host.Dispose();
+        if (_normalInstance)
+        {
+            IoService.Stop();
+            CpuTemperatureReader.Host.Dispose();
+        }
         if (_mutex != null)
         {
             try { _mutex.ReleaseMutex(); } catch { }

@@ -80,6 +80,8 @@ public class AppSettings
     public bool AutoStart { get; set; } = false;
     public bool MinimizeToTray { get; set; } = true;
     public bool AutoCheckUpdates { get; set; } = true;
+    public bool TrackIo { get; set; } = true;
+    public double MinDailyWriteMb { get; set; } = 50;
     public string IgnoredUpdateVersion { get; set; } = "";
     public string BackgroundMode { get; set; } = "纯色"; // "纯色" | "图片"
     public string BackgroundColor { get; set; } = "#FF0C121E";

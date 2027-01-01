@@ -260,6 +260,10 @@
             </UniformGrid>
         </Grid>
         <Border Grid.Row="2" Style="{StaticResource SurfacePanel}" Padding="15,11" Margin="0,12,0,0">
+            <DockPanel>
+            <TextBlock DockPanel.Dock="Bottom" x:Name="IntervalWriters" Style="{StaticResource Caption}"
+                       Margin="0,8,0,0" MinHeight="36" TextTrimming="CharacterEllipsis" Foreground="#9BC8FA"
+                       ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="192"/>
@@ -290,6 +294,7 @@
                     </StackPanel>
                 </Border>
             </Grid>
+            </DockPanel>
         </Border>
         <DockPanel Grid.Row="3" Margin="2,8,2,0">
             <TextBlock x:Name="TxtSummary" DockPanel.Dock="Right" Style="{StaticResource Caption}"/>

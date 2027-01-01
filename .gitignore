@@ -4,6 +4,9 @@ SmartData/
 records/
 *.jsonl
 *.xlsx
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
 *.marker
 *.log
 .env*

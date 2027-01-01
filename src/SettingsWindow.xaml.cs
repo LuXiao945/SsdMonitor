@@ -40,6 +40,8 @@ public partial class SettingsWindow : Window
         ChkAutoStart.IsChecked = settings.AutoStart;
         ChkTray.IsChecked = settings.MinimizeToTray;
         ChkUpdates.IsChecked = settings.AutoCheckUpdates;
+        ChkIo.IsChecked = settings.TrackIo;
+        TxtMinimum.Text = settings.MinDailyWriteMb.ToString("0.######");
         _ignoredUpdateVersion = settings.IgnoredUpdateVersion;
 
         TxtImagePath.Text = settings.BackgroundImage;
@@ -144,6 +146,12 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        if (!double.TryParse(TxtMinimum.Text.Trim(), out double minimum) ||
+            !double.IsFinite(minimum) || minimum < 0 || minimum > 1e9)
+        {
+            MessageBox.Show("最低写入量请输入 0 至 1,000,000,000 之间的数字，单位为 MB。", "设置");
+            return;
+        }
         string dataPath = TxtDataPath.Text.Trim();
         if (string.IsNullOrEmpty(dataPath))
         {
@@ -187,6 +195,8 @@ public partial class SettingsWindow : Window
             AutoStart = ChkAutoStart.IsChecked == true,
             MinimizeToTray = ChkTray.IsChecked == true,
             AutoCheckUpdates = ChkUpdates.IsChecked == true,
+            TrackIo = ChkIo.IsChecked == true,
+            MinDailyWriteMb = minimum,
             IgnoredUpdateVersion = _ignoredUpdateVersion,
             BackgroundMode = RbImage.IsChecked == true ? "图片" : "纯色",
             BackgroundColor = bgColor,

@@ -23,6 +23,8 @@ public partial class MainWindow : Window
     private readonly Dictionary<DiskInfo, SmartDetails> _snapshots = new();
     private static List<DiskInfo> RecordingDisks() =>
         App.Disks.Where(d => d.IsSsd && App.Settings.SelectedSerials.Contains(d.Serial)).ToList();
+    private static List<DiskInfo> SnapshotDisks() =>
+        App.Disks.Except(RecordingDisks()).OrderBy(d => d.DriveIndex).ToList();
 
     public MainWindow() : this(preview: false) { }
 
@@ -41,7 +43,7 @@ public partial class MainWindow : Window
         ApplyBackground();
 
         var selected = RecordingDisks();
-        var preferredHeight = 345 + selected.Count * 164 + App.Disks.Count(d => !d.IsSsd) * 82;
+        var preferredHeight = 345 + selected.Count * 164 + SnapshotDisks().Count * 82;
         Height = Math.Min(SystemParameters.WorkArea.Height - 20, Math.Clamp(preferredHeight, 698, 940));
         _recorder = new Recorder(App.Settings, selected);
         _recorder.Updated += OnRecorderUpdated;
@@ -230,7 +232,7 @@ public partial class MainWindow : Window
         _loadingSnapshots = true;
         try
         {
-            foreach (var disk in App.Disks.Where(d => !d.IsSsd))
+            foreach (var disk in SnapshotDisks())
             {
                 var result = await Task.Run(() => SmartDetails.Read(disk));
                 if (_reallyExit) return;
@@ -242,9 +244,15 @@ public partial class MainWindow : Window
 
     private void UpdateSnapshot(DiskInfo disk, SmartDetails result)
     {
-        if (disk.IsSsd || (_snapshots.TryGetValue(disk, out var old) && old.Time > result.Time)) return;
+        if (RecordingDisks().Contains(disk) || (_snapshots.TryGetValue(disk, out var old) && old.Time > result.Time)) return;
         _snapshots[disk] = result;
         RefreshCards();
+    }
+
+    private void BtnAnalyze_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: DiskCardVm { Disk: { } disk } })
+            new IoWindow(disk, App.Disks) { Owner = this }.Show();
     }
 
     private void BtnSmart_Click(object sender, RoutedEventArgs e)
@@ -278,8 +286,11 @@ public partial class MainWindow : Window
         if (result == true)
         {
             bool wasChecking = App.Settings.AutoCheckUpdates;
+            bool wasTracking = App.Settings.TrackIo;
             App.Settings = win.Result;
             SettingsService.Save(App.Settings);
+            if (!wasTracking && App.Settings.TrackIo) CpuTemperatureReader.Host.Start();
+            IoService.Configure(App.Settings);
             if (!wasChecking && App.Settings.AutoCheckUpdates) _ = CheckForUpdateAsync(false);
             AutoStartHelper.Apply(App.Settings.AutoStart);
             ApplyBackground();
@@ -287,6 +298,7 @@ public partial class MainWindow : Window
             var selected = RecordingDisks();
             _recorder.Restart(App.Settings, selected);
             RefreshCards();
+            LoadSnapshots();
 
             _diskTray?.SetDisks(App.Disks, App.Settings.TaskbarSerials);
             QueueBackfill(selected);
@@ -334,7 +346,7 @@ public partial class MainWindow : Window
                     ErrorText = last != null && !last.Ok ? last.Error : null,
                 });
             }
-            foreach (var disk in App.Disks.Where(d => !d.IsSsd).OrderBy(d => d.DriveIndex))
+            foreach (var disk in SnapshotDisks())
                 vms.Add(DiskCardVm.ViewOnly(disk, _snapshots.GetValueOrDefault(disk)));
             DisksPanel.ItemsSource = vms;
             BtnRecordNow.IsEnabled = selected.Count > 0;
@@ -347,9 +359,8 @@ public partial class MainWindow : Window
     {
         var selected = RecordingDisks();
         string lastT = _recorder.LastTickTime?.ToString("HH:mm:ss") ?? "尚未记录";
-        int count = App.Disks.Count(d => !d.IsSsd);
-        var extra = count > 0 ? $"   ·   {count} 块仅查看" : "";
-        TxtStatus.Text = $"{selected.Count} 块记录{extra}   ·   间隔 {App.Settings.IntervalValue:0.#} {App.Settings.IntervalUnit}   ·   上次记录 {lastT}";
+        IoState.Text = IoService.Status;
+        TxtStatus.Text = $"{selected.Count} 块 SMART   ·   间隔 {App.Settings.IntervalValue:0.#} {App.Settings.IntervalUnit}   ·   上次记录 {lastT}";
         if (_recorder.IsRunning)
         {
             var remain = _recorder.NextTickTime - DateTime.Now;
@@ -391,15 +402,15 @@ public partial class MainWindow : Window
 public class DiskCardVm
 {
     public DiskInfo Disk { get; set; }
-    public Visibility HistoryVisible => Disk?.IsSsd == false ? Visibility.Collapsed : Visibility.Visible;
-    public Visibility SnapshotVisible => Disk?.IsSsd == false ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility HistoryVisible => SnapshotText == null ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility SnapshotVisible => SnapshotText != null ? Visibility.Visible : Visibility.Collapsed;
     public string SnapshotText { get; set; }
     internal static DiskCardVm ViewOnly(DiskInfo disk, SmartDetails snapshot) => new()
     {
         Disk = disk, Model = disk.Model, Serial = disk.Serial,
         TypeBadge = snapshot?.TypeFor(disk) ?? disk.TypeText,
         SerialText = $"磁盘 {disk.DriveIndex}   ·   {disk.Capacity}   ·   SN  {disk.Serial}",
-        StatusBadge = "仅查看", StatusBrush = Brushes.LightSteelBlue,
+        StatusBadge = "SMART 只读", StatusBrush = Brushes.LightSteelBlue,
         CurrTemp = snapshot?.Temp is int c ? $"{c} °C" : "—",
         SnapshotText = snapshot == null ? "读取中" : snapshot.Rows.Count == 0 ? "暂无数据" : snapshot.Time.ToString("HH:mm:ss")
     };

@@ -4,16 +4,17 @@ using System.IO;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
+using System.Text.Json;
 using Microsoft.Win32.SafeHandles;
 
 namespace SsdMonitor;
 
 // 同一 EXE 的测温进程独占设备句柄。主窗口退出或意外中断时管道关闭，进程随即清理设备。
-// 管道只接受固定的采样请求，不接收文件路径、模块、寄存器地址或系统命令。
+// 管道只接受固定的测温和进程读写统计命令，数据库和报表在主进程写入。
 internal sealed class TemperatureHost : IDisposable
 {
     internal const string Mode = "--ssd-cpu-session";
-    private const byte Sample = 1;
+    private const byte Sample = 1, BeginTrace = 2, FlushTrace = 3, EndTrace = 4;
     private readonly object _gate = new();
     private NamedPipeServerStream _pipe;
     private Process _child;
@@ -25,9 +26,15 @@ internal sealed class TemperatureHost : IDisposable
     [DllImport("kernel32.dll")]
     private static extern bool GetNamedPipeServerProcessId(SafePipeHandle pipe, out int pid);
 
-    internal void Start()
+    internal void Start(bool traceOnly = false)
     {
-        if (!IntelPackageSensor.Supported || !OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763)) return;
+        lock (_gate) StartLocked(traceOnly);
+    }
+
+    private void StartLocked(bool traceOnly)
+    {
+        if (_pipe != null || _closed || !OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763)) return;
+        if (!traceOnly && !IntelPackageSensor.Supported && App.Settings?.TrackIo != true) return;
         try
         {
             string token = Guid.NewGuid().ToString("N");
@@ -36,7 +43,7 @@ internal sealed class TemperatureHost : IDisposable
             bool elevate = !TemperatureDevice.IsAdmin();
             var options = new ProcessStartInfo(Environment.ProcessPath)
             {
-                UseShellExecute = elevate, Arguments = $"{Mode} {token}",
+                UseShellExecute = elevate, Arguments = $"{Mode} {token}" + (traceOnly ? " --trace-only" : ""),
                 WorkingDirectory = Environment.SystemDirectory
             };
             if (elevate) options.Verb = "runas";
@@ -48,8 +55,8 @@ internal sealed class TemperatureHost : IDisposable
         }
         catch (Exception e)
         {
-            _error = e is Win32Exception { NativeErrorCode: 1223 } ? "已取消 CPU 测温授权"
-                : "无法启动 CPU 测温进程 · " + e.Message;
+            _error = e is Win32Exception { NativeErrorCode: 1223 } ? "已取消监测辅助进程授权"
+                : "无法启动监测辅助进程 · " + e.Message;
             _pipe?.Dispose();
             _pipe = null;
             AppLog.Post(_error);
@@ -86,6 +93,34 @@ internal sealed class TemperatureHost : IDisposable
         }
     }
 
+    internal IoBatch Trace(bool start = false, bool stop = false)
+    {
+        lock (_gate)
+        {
+            if (_pipe == null) return new([], 0, _error ?? "需要管理员权限才能启用进程读写分析");
+            try
+            {
+                _pipe.WriteByte(start ? BeginTrace : stop ? EndTrace : FlushTrace);
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+                byte[] header = new byte[4];
+                _pipe.ReadExactlyAsync(header, timeout.Token).AsTask().GetAwaiter().GetResult();
+                int size = BitConverter.ToInt32(header);
+                if (size is <= 0 or > 64 * 1024 * 1024) throw new InvalidDataException("进程统计数据长度异常");
+                var payload = new byte[size];
+                _pipe.ReadExactlyAsync(payload, timeout.Token).AsTask().GetAwaiter().GetResult();
+                return JsonSerializer.Deserialize<IoBatch>(payload) ?? throw new InvalidDataException("进程统计数据为空");
+            }
+            catch (Exception ex)
+            {
+                // 统计和测温共用管道。读取中断后丢弃连接，避免把统计数据误读为温度。
+                _pipe.Dispose();
+                _pipe = null;
+                _error = "监测辅助进程通信失败 · " + ex.Message;
+                return new([], 0, _error);
+            }
+        }
+    }
+
     public void Dispose()
     {
         lock (_gate)
@@ -104,8 +139,10 @@ internal sealed class TemperatureHost : IDisposable
 
     internal static int Run(string[] args)
     {
-        if (args.Length != 2 || !Guid.TryParseExact(args[1], "N", out _) || !TemperatureDevice.IsAdmin()) return 1;
+        bool traceOnly = args.Length == 3 && args[2] == "--trace-only";
+        if ((!traceOnly && args.Length != 2) || !Guid.TryParseExact(args[1], "N", out _) || !TemperatureDevice.IsAdmin()) return 1;
         TemperatureDevice device = null;
+        IoTrace trace = null;
         try
         {
             using var pipe = new NamedPipeClientStream(".", "SsdMonitor.Temp." + args[1], PipeDirection.InOut,
@@ -115,10 +152,36 @@ internal sealed class TemperatureHost : IDisposable
             using var parent = Process.GetProcessById(pid);
             if (!string.Equals(parent.MainModule?.FileName, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase))
                 return 1;
-            device = TemperatureDevice.Start(AppLog.Post);
-            bool pending = !device.Created && TemperatureDevice.PendingRemoval();
-            while (pipe.ReadByte() == Sample)
+            if (!traceOnly && IntelPackageSensor.Supported)
             {
+                try { device = TemperatureDevice.Start(AppLog.Post); }
+                catch (Exception ex) { AppLog.Post("CPU 测温启动失败 · " + ex.Message); }
+            }
+            bool pending = device != null && !device.Created && TemperatureDevice.PendingRemoval();
+            while (true)
+            {
+                int command = pipe.ReadByte();
+                if (command is BeginTrace or FlushTrace or EndTrace)
+                {
+                    IoBatch batch;
+                    try
+                    {
+                        if (command == BeginTrace) trace ??= new IoTrace();
+                        batch = command == BeginTrace ? new([], 0) : trace?.Drain(command == EndTrace) ?? new([], 0, "追踪未启动");
+                        if (command == EndTrace || batch.Error != null)
+                        {
+                            trace?.Dispose();
+                            trace = null;
+                        }
+                    }
+                    catch (Exception ex) { batch = new([], 0, "进程追踪不可用 · " + ex.Message); }
+                    byte[] data = JsonSerializer.SerializeToUtf8Bytes(batch);
+                    pipe.Write(BitConverter.GetBytes(data.Length));
+                    pipe.Write(data);
+                    continue;
+                }
+                if (command != Sample) break;
+                if (device == null) { pipe.WriteByte(251); continue; }
                 if (pending)
                 {
                     if (TemperatureDevice.PendingRemoval()) { pipe.WriteByte(250); continue; }
@@ -132,7 +195,7 @@ internal sealed class TemperatureHost : IDisposable
         }
         catch (IOException) { /* 主进程关闭管道。 */ }
         catch (Exception) { return 1; }
-        finally { device?.Dispose(); }
+        finally { try { trace?.Dispose(); } finally { device?.Dispose(); } }
         return device?.Cleaned == false ? 2 : 0;
     }
 }

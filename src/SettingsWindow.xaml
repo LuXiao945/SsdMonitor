@@ -121,7 +121,7 @@
                         </ItemsControl>
                         <TextBlock x:Name="TxtNoSsd" Text="未检测到 SSD 硬盘" FontSize="12" Foreground="#FF9C99"
                                    Visibility="Collapsed" Margin="0,6"/>
-                        <TextBlock Text="左侧选择要记录的 SSD，右侧可开启托盘温度，每 5 秒刷新一次。&#10;机械硬盘在主界面仅供查看，不写入历史记录。&#10;若看不到数字，点击任务栏右下角的 ∧，将温度图标拖到时钟旁。"
+                        <TextBlock Text="左侧选择记录 SMART 的 SSD，右侧可开启托盘温度，每 5 秒刷新一次。&#10;机械盘参与进程读写分析，不记录 SMART 历史。可从任务栏 ∧ 拖出温度图标。"
                                    Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,9,0,0"/>
                         <StackPanel Orientation="Horizontal">
                             <Button x:Name="BtnUninstallBand" Content="卸载旧版 SSD 温度工具栏" Click="BtnUninstallBand_Click" FontSize="12"
@@ -191,6 +191,21 @@
                         </WrapPanel>
                         <CheckBox x:Name="ChkUpdates" Margin="0,12,0,0" Content="自动检查 GitHub 正式版更新"
                                   ToolTip="启动时检查一次，持续运行时每 24 小时检查一次。可随时在主界面手动检查。"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource SurfacePanel}" Margin="0,0,0,12">
+                    <StackPanel>
+                        <DockPanel>
+                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                <TextBlock Text="每日最低写入" Style="{StaticResource Caption}"/>
+                                <TextBox x:Name="TxtMinimum" Width="76" Margin="9,0,6,0" Height="32" IsEnabled="{Binding IsChecked,ElementName=ChkIo}"/>
+                                <TextBlock Text="MB" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <CheckBox x:Name="ChkIo" Content="启用进程读写分析" FontWeight="SemiBold"/>
+                        </DockPanel>
+                        <TextBlock Style="{StaticResource Caption}" Margin="0,8,0,0" TextWrapping="Wrap"
+                                   Text="所有 SSD 和机械盘均参与。文件请求与物理磁盘分开统计，需管理员权限。&#10;每盘每进程当天写入达标后计入排行和报表。设为 0 可显示只读进程。&#10;每分钟汇总，明细保留 90 天，每日汇总长期保留。"/>
                     </StackPanel>
                 </Border>
 

@@ -14,6 +14,18 @@ public sealed class ChartTimeline
     public (double Min, double Max)? View { get; private set; }
     public RecordEntry Latest => _records.LastOrDefault();
 
+    internal RecordEntry Previous(RecordEntry sample)
+    {
+        int lo = 0, hi = _records.Count;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) / 2;
+            if (_records[mid].Time < sample.Time) lo = mid + 1;
+            else hi = mid;
+        }
+        return lo > 0 && !HasGap(_records[lo - 1], sample) ? _records[lo - 1] : null;
+    }
+
     internal ChartTimeline(List<RecordEntry> records, double intervalSeconds)
     {
         _records = records;

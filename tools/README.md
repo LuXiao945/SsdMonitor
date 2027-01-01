@@ -22,6 +22,7 @@
 | 操作 | PowerShell 命令 |
 | --- | --- |
 | 模拟采样和窗口预览 | `dotnet run --project tools/ChartProbe -c Release` |
+| 实测双层进程读写和管理员辅助进程通信，需要管理员权限。在测试目录临时写入 8 MiB，不加载测温驱动 | `dotnet run --project tools/ChartProbe -c Release -- --test-io` |
 | 只读检查 GitHub 最新正式版，不启动监测程序 | `dotnet run --project tools/ChartProbe -c Release -- --test-update` |
 | 下载并校验 GitHub 最新发行包，不运行下载的程序 | `dotnet run --project tools/ChartProbe -c Release -- --test-update-download` |
 | 验证替换重启、失败回退及配置保留 | `& .\tools\UpdateProbe\Test.ps1` |

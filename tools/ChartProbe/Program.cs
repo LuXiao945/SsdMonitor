@@ -31,6 +31,39 @@ class Program
     static void Main(string[] args)
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
+        if (args.FirstOrDefault() == TemperatureHost.Mode && args.LastOrDefault() == "--trace-only")
+        {
+            Environment.ExitCode = TemperatureHost.Run(args);
+            return;
+        }
+        if (args.SequenceEqual(["--test-io"]))
+        {
+            using var trace = new TemperatureHost();
+            trace.Start(traceOnly: true);
+            var begun = trace.Trace(start:true);
+            Check(begun.Error == null, begun.Error);
+            Thread.Sleep(1400);
+            string path = Path.Combine(AppContext.BaseDirectory, $"trace-{Guid.NewGuid():N}.tmp");
+            using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read, 65536,
+                FileOptions.DeleteOnClose | FileOptions.WriteThrough))
+            {
+                byte[] block = new byte[1048576];
+                Random.Shared.NextBytes(block);
+                for (int i = 0; i < 8; i++) file.Write(block);
+                file.Flush(true);
+                file.Position = 0;
+                file.ReadExactly(block);
+                Thread.Sleep(3200);
+            }
+            var batch = trace.Trace(stop:true);
+            Console.WriteLine($"ETW rows={batch.Items.Count}, lost={batch.Lost}, error={batch.Error}");
+            var own = batch.Items.Where(i => i.Key.Name.Contains("ChartProbe", StringComparison.OrdinalIgnoreCase)).ToArray();
+            foreach (var item in own)
+                Console.WriteLine($"ChartProbe {item.Key.Layer} disk={item.Key.Disk} write={item.Amount.Write}, read={item.Amount.Read}");
+            Check(own.Any(i => i.Key.Layer == IoLayer.File && i.Key.Disk >= 0 && i.Amount.Write > 0) &&
+                own.Any(i => i.Key.Layer == IoLayer.Disk && i.Key.Disk >= 0 && i.Amount.Write > 0), "本进程的两层写入定位未通过");
+            return;
+        }
         if (args.SequenceEqual(["--test-update-download"]))
         {
             UpdateChecks.TestDownload().GetAwaiter().GetResult();
@@ -211,6 +244,8 @@ class Program
         // 回归测试: 在 WPF 上下文中实例化 ChartWindow(复现之前 InitializeComponent 期间事件触发导致的 NRE)
         var app = new System.Windows.Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         App.Settings = new AppSettings { DataPath = dataPath };
+        try { IoChecks.Run(RenderWindow); }
+        catch (Exception ex) { Console.Error.WriteLine(ex); Environment.ExitCode = 1; return; }
         PreviewWindows();
         var disk = new DiskInfo { Serial = serial, Model = "NVMe SSD 2 TB" };
         var win = new ChartWindow(disk);
@@ -260,13 +295,14 @@ class Program
             TodayWrite = i == 0 ? "160.00" : "3.16", TodayRead = i == 0 ? "12.00" : "65.28",
         }).Append(DiskCardVm.ViewOnly(hdd, snapshot)).ToList();
         ((TextBlock)main.FindName("TxtGpuTemp")).Text = "46 °C";
-        ((TextBlock)main.FindName("TxtStatus")).Text = "2 块记录   ·   1 块仅查看   ·   间隔 30 分钟   ·   上次记录 15:00:00";
+        ((TextBlock)main.FindName("TxtStatus")).Text = "2 块 SMART   ·   间隔 30 分钟   ·   上次记录 15:00:00";
+        ((TextBlock)main.FindName("IoState")).Text = "进程读写 · 15:00:00";
         ((TextBlock)main.FindName("TxtCountdown")).Text = "下次记录  12:39";
         ((TextBox)main.FindName("LogBox")).Text = "[14:30:00] 开始记录，间隔 30 分钟，共 2 块硬盘\n[15:00:00] 已记录 2 块硬盘";
         RenderWindow(main, "main", 984, 718);
         RenderWindow(main, "main-small", 664, 461);
-        var release = new PublishedVersion("v1.9.0", GitHubUpdates.Parse("v1.9.0"),
-            new ReleaseAsset("SsdMonitor-1.9.0-win-x64.zip", 4800000, new string('A', 64)));
+        var release = new PublishedVersion("v2.1.0", GitHubUpdates.Parse("v2.1.0"),
+            new ReleaseAsset("SsdMonitor-2.1.0-win-x64.zip", 7300000, new string('A', 64)));
         main.ShowAvailableUpdate(release, previewSingleFile: true);
         RenderWindow(main, "update", 984, 718);
         RenderWindow(main, "update-small", 664, 461);
