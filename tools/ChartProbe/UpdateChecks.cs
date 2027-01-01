@@ -1,4 +1,6 @@
 using System.Net;
+using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text.Json;
 using SsdMonitor;
 
@@ -37,6 +39,7 @@ internal static class UpdateChecks
 
     internal static void Run()
     {
+        CheckInvalidPackages();
         var current = new Version(1, 9, 9);
         var newer = Read("""{"tag_name":"v1.10.0","draft":false,"prerelease":false,"html_url":"https://example.org/"}""");
         Check(newer.Page == "https://github.com/LuXiao945/SsdMonitor/releases/tag/v1.10.0", "发布页地址错误");
@@ -69,5 +72,73 @@ internal static class UpdateChecks
         using var client = new HttpClient(new Stub(HttpStatusCode.OK, ""));
         Expect<OperationCanceledException>(() => GitHubUpdates.LatestAsync(cancelled.Token, client).GetAwaiter().GetResult());
         Console.WriteLine("GitHub 版本比较、配置恢复、单版忽略、手动检查、后续提醒、异常响应和取消均通过。");
+    }
+
+    private sealed class PackageStub(byte[] bytes, string redirect = null) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            Check(request.RequestUri.Host == "github.com", "访问了未授权的下载地址");
+            if (redirect == null)
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) });
+            var result = new HttpResponseMessage(HttpStatusCode.Redirect);
+            result.Headers.Location = new Uri(redirect);
+            return Task.FromResult(result);
+        }
+    }
+
+    private static void CheckInvalidPackages()
+    {
+        string id = Guid.NewGuid().ToString("N");
+        string stage = Path.Combine(AppContext.BaseDirectory, ".SsdMonitor-update-" + id);
+        Directory.CreateDirectory(stage);
+        try
+        {
+            using var buffer = new MemoryStream();
+            using (var zip = new ZipArchive(buffer, ZipArchiveMode.Create, true))
+            {
+                zip.CreateEntry("config.json");
+                zip.CreateEntry("nested/SsdMonitor.exe");
+                zip.CreateEntry("../unsafe.txt");
+            }
+            byte[] bytes = buffer.ToArray();
+            string hash = Convert.ToHexString(SHA256.HashData(bytes));
+            var release = Read(JsonSerializer.Serialize(new
+            {
+                tag_name = "v1.9.0", draft = false, prerelease = false,
+                assets = new[] { new { name = "SsdMonitor-1.9.0-win-x64.zip", size = bytes.Length, digest = "sha256:" + hash, state = "uploaded" } }
+            }));
+            Check(release.Asset?.Sha256 == hash &&
+                release.Download == "https://github.com/LuXiao945/SsdMonitor/releases/download/v1.9.0/SsdMonitor-1.9.0-win-x64.zip",
+                "发行包选择错误");
+            using var client = new HttpClient(new PackageStub(bytes));
+            using var unsafeRedirect = new HttpClient(new PackageStub(bytes, "https://example.org/file.zip"));
+            void Fetch(PublishedVersion version, HttpClient http) =>
+                UpdateDownload.FetchAsync(version, stage, null, CancellationToken.None, http).GetAwaiter().GetResult();
+            Expect<InvalidDataException>(() => Fetch(release, unsafeRedirect));
+            Expect<InvalidDataException>(() => Fetch(release with { Asset = release.Asset with { Sha256 = new string('0', 64) } }, client));
+            Expect<InvalidDataException>(() => Fetch(release with { Asset = release.Asset with { Size = 1 } }, client));
+            Expect<InvalidDataException>(() => Fetch(release, client));
+            Check(!Directory.EnumerateFileSystemEntries(stage).Any(), "无效压缩包写出了文件");
+            Console.WriteLine("发行包选择、非法跳转、大小不符、摘要不符及缺失根目录 EXE 的拒绝测试通过。");
+        }
+        finally { UpdateInstall.Cleanup(id); }
+    }
+
+    internal static async Task TestDownload()
+    {
+        var release = await GitHubUpdates.LatestAsync(CancellationToken.None);
+        Check(release?.Asset != null, "无可校验的正式版附件");
+        string id = Guid.NewGuid().ToString("N");
+        string stage = Path.Combine(AppContext.BaseDirectory, ".SsdMonitor-update-" + id);
+        Directory.CreateDirectory(stage);
+        try
+        {
+            string hash = await UpdateDownload.FetchAsync(release, stage, null, CancellationToken.None);
+            Check(Directory.GetFiles(stage).Length == 1 && File.Exists(Path.Combine(stage, UpdateInstall.Payload)),
+                "解压了程序以外的文件");
+            Console.WriteLine($"{release.Tag} 发行包大小、摘要与 EXE 版本验证通过。EXE SHA-256 {hash}");
+        }
+        finally { UpdateInstall.Cleanup(id); }
     }
 }

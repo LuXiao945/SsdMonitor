@@ -16,6 +16,7 @@ public class Recorder : IDisposable
     private List<DiskInfo> _disks;
     private DateTime _day = DateTime.Today;
     private bool _ticking;
+    private bool _pausedForUpdate;
 
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
@@ -85,11 +86,26 @@ public class Recorder : IDisposable
 
     public void RecordNow() => _ = Task.Run(() => TickAsync(true));
 
+    internal async Task PauseForUpdateAsync(CancellationToken token)
+    {
+        lock (_lock) _pausedForUpdate = true;
+        while (true)
+        {
+            lock (_lock) if (!_ticking) return;
+            await Task.Delay(100, token).ConfigureAwait(false);
+        }
+    }
+
+    internal void ResumeAfterUpdateFailure()
+    {
+        lock (_lock) _pausedForUpdate = false;
+    }
+
     private async Task TickAsync(bool manual)
     {
         lock (_lock)
         {
-            if (!IsRunning || _disks.Count == 0) return;
+            if (!IsRunning || _pausedForUpdate || _disks.Count == 0) return;
             if (_ticking)
             {
                 if (manual) AppLog.Post("正在采样，本次记录即将完成");

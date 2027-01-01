@@ -52,7 +52,7 @@
                         </Button>
                         <Button x:Name="CheckUpdates" Click="CheckUpdates_Click" Margin="9,0,0,0" Content="检查更新"
                                 Padding="11,7" MinWidth="82"/>
-                        <Button Click="BtnSettings_Click" Margin="9,0,0,0">
+                        <Button x:Name="BtnSettings" Click="BtnSettings_Click" Margin="9,0,0,0">
                             <StackPanel Orientation="Horizontal">
                                 <Path Style="{StaticResource Glyph}" Data="M1 4 H4 M8 4 H15 M1 12 H9 M13 12 H15 M6 2 A2 2 0 1 1 5.99 2 M11 10 A2 2 0 1 1 10.99 10"/>
                                 <TextBlock Text="设置"/>
@@ -74,12 +74,16 @@
                             <Button x:Name="IgnoreUpdate" Content="忽略此版本" Click="IgnoreUpdate_Click" Padding="10,6"
                                     ToolTip="不再自动提醒这一版。手动检查仍可查看，后续新版会正常提醒。"/>
                             <Button x:Name="DismissUpdate" Content="稍后提醒" Click="DismissUpdate_Click" Margin="8,0,0,0" Padding="10,6"/>
-                            <Button x:Name="OpenRelease" Content="前往下载" Click="OpenRelease_Click" Margin="8,0,0,0"
+                            <Button x:Name="ManualDownload" Content="手动下载" Click="ManualDownload_Click" Margin="8,0,0,0"
+                                    Padding="10,6" Visibility="Collapsed" ToolTip="在浏览器中打开 GitHub 发行页"/>
+                            <Button x:Name="OpenRelease" Content="一键更新" Click="OpenRelease_Click" Margin="8,0,0,0"
                                     Style="{StaticResource Primary}" Padding="12,6" ToolTip="在浏览器中打开此版本的 GitHub 发布页"/>
                         </StackPanel>
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock x:Name="UpdateTitle" Style="{StaticResource Heading}" Foreground="{StaticResource Accent}" TextWrapping="Wrap"/>
                             <TextBlock x:Name="UpdateDetail" Style="{StaticResource Caption}" Foreground="#B8CDDB" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                            <ProgressBar x:Name="UpdateProgress" Visibility="Collapsed" Height="5" Margin="0,7,0,0"
+                                         Foreground="{StaticResource Accent}" Background="#294B58" BorderThickness="0"/>
                         </StackPanel>
                     </DockPanel>
                 </Border>

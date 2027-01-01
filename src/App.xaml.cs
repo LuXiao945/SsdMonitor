@@ -12,6 +12,12 @@ public partial class App : System.Windows.Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        if (e.Args.FirstOrDefault() == UpdateInstall.Mode)
+        {
+            Shutdown(UpdateInstall.Apply(e.Args, message =>
+                MessageBox.Show(message, "SSD 硬盘监测 · 更新", MessageBoxButton.OK, MessageBoxImage.Warning)));
+            return;
+        }
         if (e.Args.FirstOrDefault() == TemperatureHost.Mode)
         {
             Shutdown(TemperatureHost.Run(e.Args));
@@ -85,6 +91,8 @@ public partial class App : System.Windows.Application
         MainWindow = win;
         CpuTemperatureReader.Host.Start();
         win.Show();
+        if (UpdateInstall.Acknowledge(e.Args) is string message)
+            win.ReportUpdateResult(message);
     }
 
     protected override void OnExit(ExitEventArgs e)

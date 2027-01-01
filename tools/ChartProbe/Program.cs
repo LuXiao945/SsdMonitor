@@ -31,6 +31,11 @@ class Program
     static void Main(string[] args)
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
+        if (args.SequenceEqual(["--test-update-download"]))
+        {
+            UpdateChecks.TestDownload().GetAwaiter().GetResult();
+            return;
+        }
         if (args.SequenceEqual(["--test-update"]))
         {
             var version = GitHubUpdates.LatestAsync(CancellationToken.None).GetAwaiter().GetResult();
@@ -260,9 +265,13 @@ class Program
         ((TextBox)main.FindName("LogBox")).Text = "[14:30:00] 开始记录，间隔 30 分钟，共 2 块硬盘\n[15:00:00] 已记录 2 块硬盘";
         RenderWindow(main, "main", 984, 718);
         RenderWindow(main, "main-small", 664, 461);
-        main.ShowAvailableUpdate(new PublishedVersion("v1.8.0", GitHubUpdates.Parse("v1.8.0")));
+        var release = new PublishedVersion("v1.9.0", GitHubUpdates.Parse("v1.9.0"),
+            new ReleaseAsset("SsdMonitor-1.9.0-win-x64.zip", 4800000, new string('A', 64)));
+        main.ShowAvailableUpdate(release, previewSingleFile: true);
         RenderWindow(main, "update", 984, 718);
         RenderWindow(main, "update-small", 664, 461);
+        main.ShowDownloadProgress(release, 58);
+        RenderWindow(main, "update-progress", 664, 461);
         ((Button)main.FindName("DismissUpdate")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(((Border)main.FindName("UpdateNotice")).Visibility == Visibility.Collapsed, "稍后提醒未关闭提示");
         main.Close();

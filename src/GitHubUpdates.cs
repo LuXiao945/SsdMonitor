@@ -4,11 +4,14 @@ using System.Text.Json;
 
 namespace SsdMonitor;
 
-internal sealed record PublishedVersion(string Tag, Version Number)
+internal sealed record ReleaseAsset(string Name, long Size, string Sha256);
+
+internal sealed record PublishedVersion(string Tag, Version Number, ReleaseAsset Asset = null)
 {
     // 只允许打开固定仓库的正式版页面，不采用远端返回的任意 URL。
     public string Page => $"https://github.com/{GitHubUpdates.Repository}/releases/tag/{Uri.EscapeDataString(Tag)}";
     public string Display => GitHubUpdates.Format(Number);
+    public string Download => $"https://github.com/{GitHubUpdates.Repository}/releases/download/{Uri.EscapeDataString(Tag)}/{Asset.Name}";
 }
 
 internal static class GitHubUpdates
@@ -63,7 +66,28 @@ internal static class GitHubUpdates
             throw new JsonException();
 
         string name = tag.GetString();
-        return Parse(name) is Version version ? new PublishedVersion(name, version)
-            : throw new FormatException("GitHub 正式版标签需要使用 v1.2.3 或 1.2.3 这样的版本号。");
+        if (Parse(name) is not Version version)
+            throw new FormatException("GitHub 正式版标签需要使用 v1.2.3 或 1.2.3 这样的版本号。");
+        return new PublishedVersion(name, version, FindAsset(root, version));
+    }
+
+    private static ReleaseAsset FindAsset(JsonElement release, Version version)
+    {
+        if (!release.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array) return null;
+        string name = $"SsdMonitor-{Format(version)}-win-x64.zip";
+        foreach (var item in assets.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object ||
+                !item.TryGetProperty("name", out var file) || file.ValueKind != JsonValueKind.String || !file.ValueEquals(name) ||
+                !item.TryGetProperty("state", out var state) || state.ValueKind != JsonValueKind.String || !state.ValueEquals("uploaded") ||
+                !item.TryGetProperty("size", out var size) || size.ValueKind != JsonValueKind.Number || !size.TryGetInt64(out long bytes) ||
+                bytes is <= 0 or > 128 * 1024 * 1024 ||
+                !item.TryGetProperty("digest", out var digest) || digest.ValueKind != JsonValueKind.String) continue;
+            string hash = digest.GetString();
+            if (hash.Length == 71 && hash.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) &&
+                hash[7..].All(char.IsAsciiHexDigit))
+                return new(name, bytes, hash[7..].ToUpperInvariant());
+        }
+        return null;
     }
 }

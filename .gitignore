@@ -24,6 +24,7 @@ obj/
 /band/
 /存档点/
 /发行包/
+/.SsdMonitor-update-*/
 /tools/调试资料/
 /tools/SsdBand-*/
 /tools/*.zip

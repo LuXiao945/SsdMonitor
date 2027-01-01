@@ -7,6 +7,7 @@
 | 子文件夹 | 用途 | 适用场景 |
 | --- | --- | --- |
 | [ChartProbe](ChartProbe/) | 图表、界面和采样回归测试 | 检查六图时间轴、关机断线、每日写入横线、读写分布、进程选点、温度记录及驱动资源。默认使用模拟数据，并在构建输出目录生成 PNG 预览。 |
+| [UpdateProbe](UpdateProbe/) | 一键更新进程测试 | 在独立的测试目录模拟替换、重启和启动失败回退，核对配置和记录。测试程序不包含监测与驱动代码。 |
 | [SmartProbe](SmartProbe/) | 硬盘 SMART 读取诊断 | 硬盘未识别、温度或读写量缺失时，检查 Windows 磁盘枚举、NVMe 健康日志、SATA SMART 属性及设备访问错误。 |
 | [NvmeIdProbe](NvmeIdProbe/) | NVMe 身份标识核对 | 对照 Windows 返回的序列号、控制器 SN、型号、固件版本、命名空间 NGUID 和 EUI-64，排查同一硬盘被识别为两块盘的问题。 |
 | [SerialMigTest](SerialMigTest/) | 历史数据迁移测试 | 在临时目录用模拟数据验证旧序列号迁移，检查配置、任务栏选择、记录、导出标记和 Excel 月报。 |
@@ -22,6 +23,8 @@
 | --- | --- |
 | 模拟采样和窗口预览 | `dotnet run --project tools/ChartProbe -c Release` |
 | 只读检查 GitHub 最新正式版，不启动监测程序 | `dotnet run --project tools/ChartProbe -c Release -- --test-update` |
+| 下载并校验 GitHub 最新发行包，不运行下载的程序 | `dotnet run --project tools/ChartProbe -c Release -- --test-update-download` |
+| 验证替换重启、失败回退及配置保留 | `& .\tools\UpdateProbe\Test.ps1` |
 | 只读检查各物理盘 SMART、阈值和温度，不启动记录或测温驱动 | `dotnet run --project tools/ChartProbe -c Release -- --test-smart` |
 | 序列号迁移测试 | `dotnet run --project tools/SerialMigTest -c Release` |
 | 读取本机 SMART | `dotnet run --project tools/SmartProbe -c Release` |

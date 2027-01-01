@@ -17,6 +17,7 @@ public partial class MainWindow : Window
     private DiskTray _diskTray;
     private DispatcherTimer _countdownTimer;
     private bool _reallyExit;
+    private Task _exports = Task.CompletedTask;
     private readonly object _refreshLock = new();
 
     private readonly Dictionary<DiskInfo, SmartDetails> _snapshots = new();
@@ -64,9 +65,16 @@ public partial class MainWindow : Window
         _diskTray = new DiskTray((System.Windows.Interop.HwndSource)PresentationSource.FromVisual(this),
             _trayIcon, ShowMainWindow);
         _diskTray.SetDisks(App.Disks, App.Settings.TaskbarSerials);
-        Task.Run(() => DailyExporter.Backfill(App.Settings, RecordingDisks()));
+        QueueBackfill(RecordingDisks());
         LoadSnapshots();
         StartUpdateChecks();
+    }
+
+    private void QueueBackfill(List<DiskInfo> selected)
+    {
+        var settings = App.Settings;
+        var pending = _exports.IsCompleted ? Task.CompletedTask : _exports;
+        _exports = Task.WhenAll(pending, Task.Run(() => DailyExporter.Backfill(settings, selected)));
     }
 
     // ---------- 背景 ----------
@@ -160,12 +168,18 @@ public partial class MainWindow : Window
 
     private void ExitApp()
     {
+        if (_installing) return;
         _reallyExit = true;
         Close();
     }
 
     private void Window_Closing(object sender, CancelEventArgs e)
     {
+        if (_installing && !_reallyExit)
+        {
+            e.Cancel = true;
+            return;
+        }
         if (!_reallyExit && App.Settings.MinimizeToTray)
         {
             e.Cancel = true;
@@ -258,6 +272,7 @@ public partial class MainWindow : Window
 
     private void BtnSettings_Click(object sender, RoutedEventArgs e)
     {
+        if (_installing) return;
         var win = new SettingsWindow(App.Settings, App.Disks) { Owner = this };
         bool? result = win.ShowDialog();
         if (result == true)
@@ -274,7 +289,7 @@ public partial class MainWindow : Window
             RefreshCards();
 
             _diskTray?.SetDisks(App.Disks, App.Settings.TaskbarSerials);
-            Task.Run(() => DailyExporter.Backfill(App.Settings, selected));
+            QueueBackfill(selected);
         }
     }
 
