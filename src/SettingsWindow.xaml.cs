@@ -8,13 +8,12 @@ namespace SsdMonitor;
 public partial class SettingsWindow : Window
 {
     private readonly List<DiskSelectItem> _items = new();
-    private readonly AppSettings _settings;
+    private readonly string _ignoredUpdateVersion;
     public AppSettings Result { get; private set; }
 
     public SettingsWindow(AppSettings settings, List<DiskInfo> allDisks)
     {
         InitializeComponent();
-        _settings = settings;
 
         // 罗列所有 SSD
         var ssds = allDisks.Where(d => d.IsSsd).ToList();
@@ -40,56 +39,30 @@ public partial class SettingsWindow : Window
         TxtDataPath.Text = settings.DataPath;
         ChkAutoStart.IsChecked = settings.AutoStart;
         ChkTray.IsChecked = settings.MinimizeToTray;
+        ChkUpdates.IsChecked = settings.AutoCheckUpdates;
+        _ignoredUpdateVersion = settings.IgnoredUpdateVersion;
 
         TxtImagePath.Text = settings.BackgroundImage;
         TxtColor.Text = settings.BackgroundColor;
         if (settings.BackgroundMode == "图片") RbImage.IsChecked = true;
         else RbColor.IsChecked = true;
 
-        // 任务栏工具栏组件(仅 Windows 10 使用 DeskBand)
-        bool win10 = Environment.OSVersion.Version.Build < 22000;
-        BtnUninstallBand.Visibility = win10 ? Visibility.Visible : Visibility.Collapsed;
-        if (win10)
-            TxtBandState.Text = BandRegistrar.IsRegistered() ? "当前状态：已注册" : "当前状态：未注册";
+        BtnUninstallBand.Visibility = Environment.OSVersion.Version.Build < 22000 && BandRegistrar.IsRegistered()
+            ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void BtnUninstallBand_Click(object sender, RoutedEventArgs e)
     {
-        if (Environment.OSVersion.Version.Build >= 22000) return;
-        if (!BandRegistrar.IsRegistered())
-        {
-            TxtBandState.Text = "当前状态：未注册";
-            MessageBox.Show("任务栏工具栏组件当前未注册。", "设置", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-
-        var confirm = MessageBox.Show(
-            "确定要卸载任务栏工具栏组件吗？\n\n将取消组件注册并隐藏任务栏上的「SSD 温度」工具栏，同时清空所有「任务栏显示温度」勾选。\nband 文件夹中的组件文件会保留，以后重新勾选即可再次开启。",
-            "卸载确认", MessageBoxButton.YesNo, MessageBoxImage.Question);
-        if (confirm != MessageBoxResult.Yes) return;
-
-        // 先隐藏任务栏工具栏(当前进程是普通权限，可正常控制)，再提权取消注册
+        if (MessageBox.Show("卸载旧版「SSD 温度」工具栏？托盘数字和硬盘选择会保留。",
+            "旧版组件", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         TrayDeskBand.Hide();
-        TrayDeskBand.RegistrationChanged();
-
         if (!BandRegistrar.EnsureUnregistered())
         {
-            MessageBox.Show("组件卸载未完成（可能取消了管理员授权）。", "设置", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show("未能卸载旧版工具栏。托盘温度仍可正常使用。", "设置");
             return;
         }
-
-        // 清空所有“任务栏显示温度”勾选
-        foreach (var item in _items) item.ShowInTaskbar = false;
-        DiskList.ItemsSource = null;
-        DiskList.ItemsSource = _items;
-        TxtBandState.Text = "当前状态：未注册";
-
-        // 立即保存清空后的任务栏勾选（即使随后点取消也能保持一致）
-        _settings.TaskbarSerials.Clear();
-        SettingsService.Save(_settings);
-
-        MessageBox.Show("任务栏工具栏组件已卸载。\n任务栏上的「SSD 温度」工具栏已取消勾选，band 文件夹中的组件文件保留。",
-            "设置", MessageBoxButton.OK, MessageBoxImage.Information);
+        TrayDeskBand.RegistrationChanged();
+        BtnUninstallBand.Visibility = Visibility.Collapsed;
     }
 
     private void BgMode_Changed(object sender, RoutedEventArgs e)
@@ -213,6 +186,8 @@ public partial class SettingsWindow : Window
             DataPath = dataPath,
             AutoStart = ChkAutoStart.IsChecked == true,
             MinimizeToTray = ChkTray.IsChecked == true,
+            AutoCheckUpdates = ChkUpdates.IsChecked == true,
+            IgnoredUpdateVersion = _ignoredUpdateVersion,
             BackgroundMode = RbImage.IsChecked == true ? "图片" : "纯色",
             BackgroundColor = bgColor,
             BackgroundImage = bgImage,

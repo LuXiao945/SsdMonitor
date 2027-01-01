@@ -57,12 +57,39 @@ internal static class NativeMethods
     [DllImport("kernel32.dll")]
     private static extern bool CloseHandle(IntPtr hObject);
 
+    // Windows 未识别介质类型时，查询 SATA 设备是否有机械寻道延迟。
+    internal static bool HasSeekPenalty(string path)
+    {
+        if (string.IsNullOrEmpty(path)) return false;
+        IntPtr h = OpenDevice(path, 0);
+        if (IsInvalid(h)) return false;
+        try
+        {
+            var query = new StoragePropertyQuery { PropertyId = 7, AdditionalParameters = new byte[4] };
+            int size = Marshal.SizeOf<StoragePropertyQuery>();
+            IntPtr buffer = Marshal.AllocHGlobal(size);
+            try
+            {
+                Marshal.StructureToPtr(query, buffer, false);
+                return DeviceIoControl(h, IOCTL_STORAGE_QUERY_PROPERTY, buffer, (uint)size,
+                    buffer, (uint)size, out uint count, IntPtr.Zero) && count >= 9 && Marshal.ReadByte(buffer, 8) == 1;
+            }
+            finally { Marshal.FreeHGlobal(buffer); }
+        }
+        finally { CloseHandle(h); }
+    }
+
     /// <summary>
     /// 读取 NVMe SMART/健康日志：温度、数据单位读、数据单位写
     /// </summary>
     public static bool ReadNvmeHealthLog(string devicePath,
         out double readBytes, out double writeBytes, out int? tempC, out string error)
+        => ReadNvmeHealthLog(devicePath, out readBytes, out writeBytes, out tempC, out error, out _);
+
+    internal static bool ReadNvmeHealthLog(string devicePath,
+        out double readBytes, out double writeBytes, out int? tempC, out string error, out byte[] page)
     {
+        page = null;
         readBytes = 0; writeBytes = 0; tempC = null; error = null;
 
         // 打开设备：普通用户可用的 0 权限句柄优先，失败再逐级提升
@@ -103,11 +130,11 @@ internal static class NativeMethods
             bool ok = DeviceIoControl(h, IOCTL_STORAGE_QUERY_PROPERTY, inBuf, (uint)inSize,
                 outBuf, outSize, out uint returned, IntPtr.Zero);
             Marshal.FreeHGlobal(inBuf);
-            if (!ok)
+            if (!ok || returned < 48 + 512)
             {
                 int err = Marshal.GetLastWin32Error();
                 Marshal.FreeHGlobal(outBuf);
-                error = $"读取 SMART 失败(错误码 {err})";
+                error = ok ? "SMART 日志长度不足" : $"读取 SMART 失败(错误码 {err})";
                 return false;
             }
 
@@ -117,7 +144,7 @@ internal static class NativeMethods
             uint echoedLen = (uint)Marshal.ReadInt32(outBuf, 8 + 20);
 
             var candidates = new List<int>();
-            if (echoedOff >= 40 && echoedOff + echoedLen <= outSize)
+            if (echoedOff >= 40 && echoedOff <= outSize - 520 && echoedLen >= 512)
                 candidates.Add(8 + (int)echoedOff);
             foreach (int off in new[] { 48, 56, 64, 72, 84, 92 })
                 if (!candidates.Contains(off)) candidates.Add(off);
@@ -125,8 +152,9 @@ internal static class NativeMethods
             byte[] log = new byte[512];
             foreach (int off in candidates)
             {
-                if (off < 0 || off + 512 > outSize) continue;
+                if (off < 0 || off + 512 > returned || off + 512 > outSize) continue;
                 Marshal.Copy(outBuf + off, log, 0, 512);
+                if (!log.AsSpan().ContainsAnyExcept((byte)0)) continue;
                 int tempK = BitConverter.ToUInt16(log, 1);
                 int spare = log[3];
                 int spareThr = log[4];
@@ -139,6 +167,7 @@ internal static class NativeMethods
                     readBytes = (double)unitsRead * 512000.0;   // 1 数据单位 = 512×1000 字节
                     writeBytes = (double)unitsWritten * 512000.0;
                     tempC = tempK == 0 ? null : tempK - 273;
+                    page = log;
                     Marshal.FreeHGlobal(outBuf);
                     return true;
                 }

@@ -21,10 +21,13 @@
 | 操作 | PowerShell 命令 |
 | --- | --- |
 | 模拟采样和窗口预览 | `dotnet run --project tools/ChartProbe -c Release` |
+| 只读检查 GitHub 最新正式版，不启动监测程序 | `dotnet run --project tools/ChartProbe -c Release -- --test-update` |
+| 只读检查各物理盘 SMART、阈值和温度，不启动记录或测温驱动 | `dotnet run --project tools/ChartProbe -c Release -- --test-smart` |
 | 序列号迁移测试 | `dotnet run --project tools/SerialMigTest -c Release` |
 | 读取本机 SMART | `dotnet run --project tools/SmartProbe -c Release` |
 | 读取本机 NVMe 标识 | `dotnet run --project tools/NvmeIdProbe -c Release` |
 | 检查本机温度和进程采样 | `dotnet run --project tools/ChartProbe -c Release -- --live` |
+| 用两个模拟温度图标验证 Windows 托盘的创建、更新与移除 | `dotnet run --project tools/ChartProbe -c Release -- --test-tray` |
 | 验证驱动加载、测温及退出清理 | `dotnet run --project tools/ChartProbe -c Release -- --test-temperature-device` |
 
 最后一项需要管理员权限，会临时加载驱动并采样三次。已有其他程序使用 PawnIO 时请跳过。硬盘诊断的输出可能包含真实序列号，分享日志前请先遮盖。

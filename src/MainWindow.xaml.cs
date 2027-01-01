@@ -13,10 +13,15 @@ public partial class MainWindow : Window
 {
     private Recorder _recorder;
     private System.Windows.Forms.NotifyIcon _trayIcon;
-    private TaskbarTempWindow _taskbarTemp;
+    private System.Windows.Forms.ToolStripItem _recordMenu;
+    private DiskTray _diskTray;
     private DispatcherTimer _countdownTimer;
     private bool _reallyExit;
     private readonly object _refreshLock = new();
+
+    private readonly Dictionary<DiskInfo, SmartDetails> _snapshots = new();
+    private static List<DiskInfo> RecordingDisks() =>
+        App.Disks.Where(d => d.IsSsd && App.Settings.SelectedSerials.Contains(d.Serial)).ToList();
 
     public MainWindow() : this(preview: false) { }
 
@@ -24,6 +29,7 @@ public partial class MainWindow : Window
     internal MainWindow(bool preview)
     {
         InitializeComponent();
+        CheckUpdates.ToolTip = $"当前版本 v{GitHubUpdates.Format(GitHubUpdates.Current)} · 检查 GitHub 正式版";
         if (preview)
         {
             Loaded -= Window_Loaded;
@@ -33,12 +39,13 @@ public partial class MainWindow : Window
         }
         ApplyBackground();
 
-        var selected = App.Disks.Where(d => App.Settings.SelectedSerials.Contains(d.Serial)).ToList();
+        var selected = RecordingDisks();
+        var preferredHeight = 345 + selected.Count * 164 + App.Disks.Count(d => !d.IsSsd) * 82;
+        Height = Math.Min(SystemParameters.WorkArea.Height - 20, Math.Clamp(preferredHeight, 698, 940));
         _recorder = new Recorder(App.Settings, selected);
         _recorder.Updated += OnRecorderUpdated;
 
         SetupTrayIcon();
-        UpdateTaskbarWindow();
 
         _countdownTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _countdownTimer.Tick += (s, e) => UpdateStatusBar();
@@ -50,9 +57,16 @@ public partial class MainWindow : Window
 
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
+        if (_diskTray != null) return;
         _recorder.Start();
-        Task.Run(() => DailyExporter.Backfill(App.Settings,
-            App.Disks.Where(d => App.Settings.SelectedSerials.Contains(d.Serial)).ToList()));
+        // 只隐藏旧版残留的工具栏，不更改它的注册或硬盘选择。
+        if (Environment.OSVersion.Version.Build < 22000 && TrayDeskBand.IsShown()) TrayDeskBand.Hide();
+        _diskTray = new DiskTray((System.Windows.Interop.HwndSource)PresentationSource.FromVisual(this),
+            _trayIcon, ShowMainWindow);
+        _diskTray.SetDisks(App.Disks, App.Settings.TaskbarSerials);
+        Task.Run(() => DailyExporter.Backfill(App.Settings, RecordingDisks()));
+        LoadSnapshots();
+        StartUpdateChecks();
     }
 
     // ---------- 背景 ----------
@@ -89,7 +103,17 @@ public partial class MainWindow : Window
     {
         var menu = new System.Windows.Forms.ContextMenuStrip();
         menu.Items.Add("显示主界面", null, (s, e) => ShowMainWindow());
-        menu.Items.Add("立即记录", null, (s, e) => _recorder.RecordNow());
+        menu.Items.Add("监测设置", null, (s, e) =>
+        {
+            ShowMainWindow();
+            if (IsEnabled) BtnSettings_Click(this, new RoutedEventArgs());
+        });
+        _recordMenu = menu.Items.Add("立即记录", null, (s, e) => _recorder.RecordNow());
+        _checkMenu = menu.Items.Add("检查更新", null, (s, e) =>
+        {
+            ShowMainWindow();
+            if (IsEnabled) CheckUpdates_Click(this, new RoutedEventArgs());
+        });
         menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
         menu.Items.Add("退出", null, (s, e) => ExitApp());
 
@@ -97,10 +121,11 @@ public partial class MainWindow : Window
         {
             Text = "SSD 硬盘监测",
             Icon = CreateTrayIcon(),
-            Visible = true,
+            Visible = App.Settings.TaskbarSerials.Count == 0,
             ContextMenuStrip = menu,
         };
         _trayIcon.DoubleClick += (s, e) => ShowMainWindow();
+        _trayIcon.BalloonTipClicked += (s, e) => ShowMainWindow();
         _trayIcon.BalloonTipTitle = "SSD 硬盘监测";
         _trayIcon.BalloonTipText = "程序已最小化到托盘，继续在后台记录硬盘数据。";
     }
@@ -119,12 +144,13 @@ public partial class MainWindow : Window
             g.FillEllipse(hole, 14, 14, 4, 4);
         }
         IntPtr hIcon = bmp.GetHicon();
-        try { return Drawing.Icon.FromHandle(hIcon); }
-        catch { return Drawing.SystemIcons.Application; }
+        try { return (Drawing.Icon)Drawing.Icon.FromHandle(hIcon).Clone(); }
+        finally { DiskTrayIcon.DestroyIcon(hIcon); }
     }
 
     private void ShowMainWindow()
     {
+        if (!IsVisible) LoadSnapshots();
         Show();
         WindowState = WindowState.Normal;
         Activate();
@@ -135,94 +161,29 @@ public partial class MainWindow : Window
     private void ExitApp()
     {
         _reallyExit = true;
-        try
-        {
-            _trayIcon.Visible = false;
-            _trayIcon.Dispose();
-        }
-        catch { }
         Close();
-    }
-
-    private void CloseTaskbarWindow()
-    {
-        try
-        {
-            _taskbarTemp?.Close();
-        }
-        catch { }
-        _taskbarTemp = null;
     }
 
     private void Window_Closing(object sender, CancelEventArgs e)
     {
-        if (_reallyExit)
-        {
-            HideTaskbarBandOnExit();
-            CloseTaskbarWindow();
-            try { _recorder.Dispose(); } catch { }
-            return;
-        }
-        if (App.Settings.MinimizeToTray)
+        if (!_reallyExit && App.Settings.MinimizeToTray)
         {
             e.Cancel = true;
             Hide();
-            _trayIcon.ShowBalloonTip(2000);
-        }
-        else
-        {
-            _reallyExit = true;
-            HideTaskbarBandOnExit();
-            CloseTaskbarWindow();
-            try { _recorder.Dispose(); } catch { }
-        }
-    }
-
-    /// <summary>退出前把任务栏工具栏「SSD 温度」取消勾选(隐藏)，避免软件关闭后工具栏继续驻留</summary>
-    private void HideTaskbarBandOnExit()
-    {
-        try
-        {
-            if (IsWin10 && BandRegistrar.IsRegistered())
-                TrayDeskBand.Sync(false);
-        }
-        catch { }
-    }
-
-    /// <summary>按当前设置同步任务栏温度显示(未开启任何硬盘时关闭该窗口)</summary>
-    private static bool IsWin10 => Environment.OSVersion.Version.Build < 22000;
-
-    private void UpdateTaskbarWindow()
-    {
-        var serials = App.Settings.TaskbarSerials ?? new List<string>();
-
-        // Windows 10：使用原生任务栏工具栏(DeskBand)，由 explorer 托管并自读数据，无需悬浮窗
-        if (IsWin10 && BandRegistrar.IsRegistered())
-        {
-            CloseTaskbarWindow();
-            TrayDeskBand.Sync(serials.Count > 0);
+            if (_trayIcon.Visible) _trayIcon.ShowBalloonTip(2000);
             return;
         }
-
-        if (serials.Count == 0)
-        {
-            CloseTaskbarWindow();
-            return;
-        }
-
-        // 回退：悬浮窗(Win11，或 Win10 尚未注册 band 时)
-        var disks = App.Disks.Where(d => serials.Contains(d.Serial)).ToList();
-        if (disks.Count == 0)
-        {
-            CloseTaskbarWindow();
-            return;
-        }
-        if (_taskbarTemp == null)
-        {
-            _taskbarTemp = new TaskbarTempWindow();
-            _taskbarTemp.Show();
-        }
-        _taskbarTemp.SetDisks(disks);
+        _reallyExit = true;
+        _countdownTimer.Stop();
+        StopUpdateChecks();
+        AppLog.Posted -= OnLogPosted;
+        _recorder.Updated -= OnRecorderUpdated;
+        _recorder.Dispose();
+        _diskTray?.Dispose();
+        _trayIcon.Visible = false;
+        _trayIcon.ContextMenuStrip?.Dispose();
+        _trayIcon.Icon?.Dispose();
+        _trayIcon.Dispose();
     }
 
     private void Window_StateChanged(object sender, EventArgs e)
@@ -247,11 +208,46 @@ public partial class MainWindow : Window
         }
     }
 
+    // 仅查看的硬盘只在打开主界面或手动查看 SMART 时读取，不参与定时采样。
+    private bool _loadingSnapshots;
+    private async void LoadSnapshots()
+    {
+        if (_loadingSnapshots) return;
+        _loadingSnapshots = true;
+        try
+        {
+            foreach (var disk in App.Disks.Where(d => !d.IsSsd))
+            {
+                var result = await Task.Run(() => SmartDetails.Read(disk));
+                if (_reallyExit) return;
+                UpdateSnapshot(disk, result);
+            }
+        }
+        finally { _loadingSnapshots = false; }
+    }
+
+    private void UpdateSnapshot(DiskInfo disk, SmartDetails result)
+    {
+        if (disk.IsSsd || (_snapshots.TryGetValue(disk, out var old) && old.Time > result.Time)) return;
+        _snapshots[disk] = result;
+        RefreshCards();
+    }
+
+    private void BtnSmart_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: DiskCardVm { Disk: { } disk } })
+        {
+            var window = new SmartWindow(disk) { Owner = this };
+            window.Refreshed += result => UpdateSnapshot(disk, result);
+            window.ShowDialog();
+        }
+    }
+
     private void BtnChart_Click(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement fe && fe.DataContext is DiskCardVm vm)
         {
-            var disk = App.Disks.FirstOrDefault(d => d.Serial == vm.Serial);
+            var disk = vm.Disk;
             if (disk != null)
             {
                 var win = new ChartWindow(disk) { Owner = this };
@@ -266,32 +262,18 @@ public partial class MainWindow : Window
         bool? result = win.ShowDialog();
         if (result == true)
         {
+            bool wasChecking = App.Settings.AutoCheckUpdates;
             App.Settings = win.Result;
             SettingsService.Save(App.Settings);
+            if (!wasChecking && App.Settings.AutoCheckUpdates) _ = CheckForUpdateAsync(false);
             AutoStartHelper.Apply(App.Settings.AutoStart);
             ApplyBackground();
 
-            var selected = App.Disks.Where(d => App.Settings.SelectedSerials.Contains(d.Serial)).ToList();
+            var selected = RecordingDisks();
             _recorder.Restart(App.Settings, selected);
             RefreshCards();
 
-            // Win10 首次开启任务栏显示时注册 DeskBand 组件
-            if (App.Settings.TaskbarSerials.Count > 0 && IsWin10 && !BandRegistrar.IsRegistered())
-            {
-                if (BandRegistrar.EnsureRegistered())
-                {
-                    TrayDeskBand.RegistrationChanged();
-                    MessageBox.Show(
-                        "任务栏工具栏组件已注册。\n\nWindows 可能会弹出确认框「是否要在任务栏上显示 SSD 温度 工具栏?」，请点击「是」以完成显示。\n若没看到确认框，可右键点击任务栏空白处 → 工具栏 → 勾选「SSD 温度」。",
-                        "SSD 硬盘监测", MessageBoxButton.OK, MessageBoxImage.Information);
-                }
-                else
-                {
-                    AppLog.Post("任务栏工具栏注册未成功，已回退为托盘区悬浮数字显示");
-                }
-            }
-
-            UpdateTaskbarWindow();
+            _diskTray?.SetDisks(App.Disks, App.Settings.TaskbarSerials);
             Task.Run(() => DailyExporter.Backfill(App.Settings, selected));
         }
     }
@@ -310,7 +292,7 @@ public partial class MainWindow : Window
             TxtCpuTemp.Text = Temperature(temps.CpuC);
             TxtCpuTemp.ToolTip = CpuTemperatureReader.Status;
             TxtGpuTemp.Text = Temperature(temps.GpuC);
-            var selected = App.Disks.Where(d => App.Settings.SelectedSerials.Contains(d.Serial)).ToList();
+            var selected = RecordingDisks();
             var vms = new List<DiskCardVm>();
             foreach (var disk in selected)
             {
@@ -318,6 +300,7 @@ public partial class MainWindow : Window
                 var last = _recorder.GetLastSample(disk.Serial);
                 vms.Add(new DiskCardVm
                 {
+                    Disk = disk,
                     Model = disk.Model,
                     Serial = disk.Serial,
                     TypeBadge = disk.TypeText,
@@ -336,16 +319,22 @@ public partial class MainWindow : Window
                     ErrorText = last != null && !last.Ok ? last.Error : null,
                 });
             }
+            foreach (var disk in App.Disks.Where(d => !d.IsSsd).OrderBy(d => d.DriveIndex))
+                vms.Add(DiskCardVm.ViewOnly(disk, _snapshots.GetValueOrDefault(disk)));
             DisksPanel.ItemsSource = vms;
+            BtnRecordNow.IsEnabled = selected.Count > 0;
+            _recordMenu.Enabled = selected.Count > 0;
             UpdateStatusBar();
         }
     }
 
     private void UpdateStatusBar()
     {
-        var selected = App.Disks.Where(d => App.Settings.SelectedSerials.Contains(d.Serial)).ToList();
+        var selected = RecordingDisks();
         string lastT = _recorder.LastTickTime?.ToString("HH:mm:ss") ?? "尚未记录";
-        TxtStatus.Text = $"{selected.Count} 块硬盘   ·   间隔 {App.Settings.IntervalValue:0.#} {App.Settings.IntervalUnit}   ·   上次记录 {lastT}";
+        int count = App.Disks.Count(d => !d.IsSsd);
+        var extra = count > 0 ? $"   ·   {count} 块仅查看" : "";
+        TxtStatus.Text = $"{selected.Count} 块记录{extra}   ·   间隔 {App.Settings.IntervalValue:0.#} {App.Settings.IntervalUnit}   ·   上次记录 {lastT}";
         if (_recorder.IsRunning)
         {
             var remain = _recorder.NextTickTime - DateTime.Now;
@@ -355,7 +344,7 @@ public partial class MainWindow : Window
         }
         else
         {
-            TxtCountdown.Text = "已停止";
+            TxtCountdown.Text = selected.Count == 0 ? "未选择记录盘" : "已停止";
         }
     }
 
@@ -386,6 +375,20 @@ public partial class MainWindow : Window
 
 public class DiskCardVm
 {
+    public DiskInfo Disk { get; set; }
+    public Visibility HistoryVisible => Disk?.IsSsd == false ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility SnapshotVisible => Disk?.IsSsd == false ? Visibility.Visible : Visibility.Collapsed;
+    public string SnapshotText { get; set; }
+    internal static DiskCardVm ViewOnly(DiskInfo disk, SmartDetails snapshot) => new()
+    {
+        Disk = disk, Model = disk.Model, Serial = disk.Serial,
+        TypeBadge = snapshot?.TypeFor(disk) ?? disk.TypeText,
+        SerialText = $"磁盘 {disk.DriveIndex}   ·   {disk.Capacity}   ·   SN  {disk.Serial}",
+        StatusBadge = "仅查看", StatusBrush = Brushes.LightSteelBlue,
+        CurrTemp = snapshot?.Temp is int c ? $"{c} °C" : "—",
+        SnapshotText = snapshot == null ? "读取中" : snapshot.Rows.Count == 0 ? "暂无数据" : snapshot.Time.ToString("HH:mm:ss")
+    };
+
     public string Model { get; set; }
     public string Serial { get; set; }
     public string TypeBadge { get; set; }

@@ -89,17 +89,7 @@ public partial class App : System.Windows.Application
 
     protected override void OnExit(ExitEventArgs e)
     {
-        // 兜底：正常实例退出时也要取消任务栏工具栏勾选（CLI 注册/卸载助手进程不动工具栏）
-        if (_normalInstance)
-        {
-            CpuTemperatureReader.Host.Dispose();
-            try
-            {
-                if (Environment.OSVersion.Version.Build < 22000 && BandRegistrar.IsRegistered())
-                    TrayDeskBand.Sync(false);
-            }
-            catch { }
-        }
+        if (_normalInstance) CpuTemperatureReader.Host.Dispose();
         if (_mutex != null)
         {
             try { _mutex.ReleaseMutex(); } catch { }

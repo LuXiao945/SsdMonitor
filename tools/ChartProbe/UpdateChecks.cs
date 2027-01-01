@@ -1,0 +1,73 @@
+using System.Net;
+using System.Text.Json;
+using SsdMonitor;
+
+internal static class UpdateChecks
+{
+    private sealed class Stub(HttpStatusCode code, string json) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage message, CancellationToken token)
+        {
+            Check(message.Method == HttpMethod.Get &&
+                message.RequestUri.AbsoluteUri == "https://api.github.com/repos/LuXiao945/SsdMonitor/releases/latest" &&
+                message.Headers.UserAgent.Count > 0 && message.Headers.Authorization == null && message.Content == null,
+                "GitHub 检查请求不符合预期");
+            token.ThrowIfCancellationRequested();
+            return Task.FromResult(new HttpResponseMessage(code) { Content = new StringContent(json) });
+        }
+    }
+
+    private static void Check(bool ok, string reason)
+    {
+        if (!ok) throw new InvalidOperationException(reason);
+    }
+
+    private static PublishedVersion Read(string json, HttpStatusCode code = HttpStatusCode.OK)
+    {
+        using var client = new HttpClient(new Stub(code, json));
+        return GitHubUpdates.LatestAsync(CancellationToken.None, client).GetAwaiter().GetResult();
+    }
+
+    private static void Expect<T>(Action action) where T : Exception
+    {
+        try { action(); }
+        catch (T) { return; }
+        throw new InvalidOperationException($"未捕获预期的 {typeof(T).Name}");
+    }
+
+    internal static void Run()
+    {
+        var current = new Version(1, 9, 9);
+        var newer = Read("""{"tag_name":"v1.10.0","draft":false,"prerelease":false,"html_url":"https://example.org/"}""");
+        Check(newer.Page == "https://github.com/LuXiao945/SsdMonitor/releases/tag/v1.10.0", "发布页地址错误");
+        Check(GitHubUpdates.ShouldNotify(newer, current, "", false), "跨两位版本号比较失败");
+        Check(!GitHubUpdates.ShouldNotify(newer, new Version(1, 10, 0), "", true) &&
+              !GitHubUpdates.ShouldNotify(newer, new Version(2, 0), "", true), "同版或旧版出现更新提示");
+        var settings = JsonSerializer.Deserialize<AppSettings>("{}");
+        Check(settings.AutoCheckUpdates, "旧配置应默认自动检查");
+        settings.IgnoredUpdateVersion = newer.Display;
+        settings.AutoCheckUpdates = false;
+        var restored = JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(settings));
+        Check(!restored.AutoCheckUpdates && !GitHubUpdates.ShouldNotify(newer, current, restored.IgnoredUpdateVersion, false),
+            "重新加载设置后仍提示被忽略的版本");
+        Check(GitHubUpdates.ShouldNotify(newer, current, restored.IgnoredUpdateVersion, true), "手动检查未显示已忽略版本");
+        var next = Read("""{"tag_name":"1.10.1","draft":false,"prerelease":false}""");
+        Check(GitHubUpdates.ShouldNotify(next, current, restored.IgnoredUpdateVersion, false), "忽略单个版本阻止了下一版提醒");
+        Check(GitHubUpdates.Parse("v1.10") == GitHubUpdates.Parse("1.10.0.0") &&
+            GitHubUpdates.Parse("V1.10.0.1") > newer.Number && GitHubUpdates.Parse("v1.2.3/other") == null,
+            "版本号规范化错误");
+        Check(Read("", HttpStatusCode.NotFound) == null &&
+              Read("""{"tag_name":"v9.0.0","draft":true,"prerelease":false}""") == null &&
+              Read("""{"tag_name":"v9.0.0","draft":false,"prerelease":true}""") == null,
+              "空仓库、草稿或预发布版误报更新");
+        Expect<FormatException>(() => Read("""{"tag_name":"v2.0.0-rc1","draft":false,"prerelease":false}"""));
+        Expect<JsonException>(() => Read("not-json"));
+        Expect<HttpRequestException>(() => Read("", HttpStatusCode.Forbidden));
+        Expect<HttpRequestException>(() => Read("", HttpStatusCode.Redirect));
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        using var client = new HttpClient(new Stub(HttpStatusCode.OK, ""));
+        Expect<OperationCanceledException>(() => GitHubUpdates.LatestAsync(cancelled.Token, client).GetAwaiter().GetResult());
+        Console.WriteLine("GitHub 版本比较、配置恢复、单版忽略、手动检查、后续提醒、异常响应和取消均通过。");
+    }
+}

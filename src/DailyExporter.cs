@@ -44,6 +44,7 @@ public static class DailyExporter
     /// <summary>把某天某盘的数据汇总写入当月表格。返回导出信息；已导出/无数据返回 null</summary>
     public static string ExportDay(AppSettings settings, DiskInfo disk, DateTime date)
     {
+        if (!disk.IsSsd) return null;
         string file = RecordFile(settings.DataPath, date, disk.Serial);
         if (!File.Exists(file)) return null;
         if (File.Exists(MarkerFile(settings.DataPath, date, disk.Serial))) return null;

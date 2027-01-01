@@ -1,6 +1,30 @@
 # SsdMonitor
 
-Windows SSD 监测工具，使用 C#、WPF 和 .NET 9 开发。它定时读取 NVMe 或 SATA 硬盘的 SMART 数据，记录读写量、温度及采样时资源占用最高的进程，按月导出 Excel 汇总。
+Windows 硬盘监测工具，使用 C#、WPF 和 .NET 9 开发。它定时记录所选 SSD 的读写量、温度及采样时资源占用最高的进程，按月导出 Excel 汇总。机械盘仅供查看。
+
+## 检查更新
+
+程序启动时和持续运行期间每 24 小时检查一次 [GitHub 正式发行版](https://github.com/LuXiao945/SsdMonitor/releases)。可在设置中关闭自动检查，也可以在主界面或托盘菜单点击“检查更新”。请求标明程序版本，不上传硬盘、进程或监测数据。
+
+- **前往下载** 会在浏览器中打开对应的 GitHub 发行页。程序不会自动安装或覆盖文件。
+- **稍后提醒** 会关闭当前提示，下次检查时再提醒。
+- **忽略此版本** 会把该版本号保存到本地配置。手动检查仍会显示这一版，后续新版会正常提醒。
+
+![模拟发现新版本时的主界面](docs/update.png)
+
+发布时请使项目版本和标签一致，例如 `1.7.0` 与 `v1.7.0`。在 GitHub Releases 上传升级包并将正式版设为 Latest。检查依据是 GitHub 返回的最新正式版，普通提交、单独的标签、草稿和预发布版均不会触发提示。
+
+## 查看 SMART
+
+在硬盘卡片上点 **SMART**，可查看这块盘的 NVMe 健康日志或 SATA 属性表。点击“刷新”重新读取。SATA 原始值以十六进制显示，悬停可查看十进制数。各厂商的属性定义可能不同。
+
+机械盘和介质类型未知的硬盘会显示在主界面，标为“仅查看”。打开主界面或查看 SMART 时读取温度，不写入历史记录或 Excel。若 Windows 未标明 SATA 介质类型，程序会参考寻道延迟和主轴、磁头属性辅助识别。
+
+![模拟机械盘的 SMART 属性表](docs/smart.png)
+
+NVMe 表格用固定的十六进制 ID 标识各项。鼠标悬停 ID 可查看健康日志中的字节位置。主机累计读取为 06，累计写入为 07，通电时间为 0C。
+
+![模拟 NVMe 硬盘的 SMART 编号和读数](docs/smart-nvme.png)
 
 ![历史趋势窗口，使用模拟数据展示同步选点和每日读写分布](docs/history.png)
 
@@ -10,6 +34,12 @@ Windows SSD 监测工具，使用 C#、WPF 和 .NET 9 开发。它定时读取 N
 
 关机和缺测期间的采样曲线会断开。每日写入量用一条覆盖当天的水平线表示，今天的数值随采样更新。右侧两个环形图分别统计每日写入量和读取量。
 
+## 托盘温度
+
+在设置中为每块 SSD 单独勾选“托盘显示温度”。数字每 5 秒刷新，悬停查看盘符和型号，右键打开菜单。若图标收在任务栏的 ∧ 中，可将它拖到时钟旁。
+
+![托盘温度数字在深色和浅色背景下的模拟预览](docs/tray.png)
+
 ## 从源码运行
 
 在 Windows x64 上安装 .NET 9 SDK，在仓库根目录执行以下命令。
@@ -18,11 +48,10 @@ Windows SSD 监测工具，使用 C#、WPF 和 .NET 9 开发。它定时读取 N
 dotnet run --project src/SsdMonitor.csproj -c Release
 ```
 
-如需生成单文件主程序和 Windows 10 任务栏组件，可以分别发布到以下目录。运行主程序需要 .NET 9 桌面运行时。
+生成单文件主程序可使用以下命令。运行主程序需要 .NET 9 桌面运行时。托盘温度无需单独构建或注册工具栏组件。
 
 ```powershell
 dotnet publish src/SsdMonitor.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o bin/app
-dotnet publish src/SsdBand/SsdBand.csproj -c Release -r win-x64 --self-contained false -o bin/app/band
 ```
 
 ## 温度与隐私

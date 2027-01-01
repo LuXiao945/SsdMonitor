@@ -29,6 +29,7 @@ public static class DiskEnumerator
                         disks.Add(new DiskInfo
                         {
                             DriveIndex = index,
+                            CapacityBytes = Convert.ToUInt64(mo["Size"]),
                             Model = ((string)mo["FriendlyName"] ?? "").Trim(),
                             Serial = CanonicalSerial((string)mo["SerialNumber"]),
                             MediaType = Convert.ToInt32(mo["MediaType"]),
@@ -70,6 +71,8 @@ public static class DiskEnumerator
         foreach (var d in disks)
         {
             d.LegacySerial = d.Serial;
+            if (d.MediaType == 0 && d.BusType == 11 && NativeMethods.HasSeekPenalty(d.DevicePath))
+                d.MediaType = 3;
             if (d.IsNvme && !string.IsNullOrEmpty(d.DevicePath) &&
                 NativeMethods.ReadNvmeSerial(d.DevicePath, out string realSn))
             {
@@ -105,9 +108,7 @@ public static class DiskEnumerator
                         int off = 2 + i * 12;
                         int id = vs[off];
                         if (id == 0) continue;
-                        ulong raw48 = 0;
-                        for (int k = 5; k >= 0; k--) raw48 = (raw48 << 8) | vs[off + 5 + k];
-                        attrs[id] = raw48;
+                        attrs[id] = Raw48(vs, off);
                     }
                     result[key] = attrs;
                 }
@@ -119,6 +120,13 @@ public static class DiskEnumerator
             AppLog.Post("读取 SATA SMART 失败: " + ex.Message);
         }
         return result;
+    }
+
+    internal static ulong Raw48(byte[] data, int offset)
+    {
+        ulong value = 0;
+        for (int k = 5; k >= 0; k--) value = (value << 8) | data[offset + 5 + k];
+        return value;
     }
 
     /// <summary>从 InstanceName/PNPDeviceID 提取 "\4&xxxx&0&000000" 后缀用于匹配</summary>

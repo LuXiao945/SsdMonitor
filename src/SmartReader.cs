@@ -56,7 +56,7 @@ public static class SmartReader
 
     private static bool HasAttr(Dictionary<int, ulong> attrs, int id) => attrs.ContainsKey(id);
 
-    private static int? ReadTemperature(Dictionary<int, ulong> attrs)
+    internal static int? ReadTemperature(Dictionary<int, ulong> attrs)
     {
         foreach (int id in new[] { 194, 190 })
         {

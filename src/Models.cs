@@ -4,6 +4,7 @@ namespace SsdMonitor;
 public class DiskInfo
 {
     public int DriveIndex { get; set; }
+    public ulong CapacityBytes { get; set; }
     public string Model { get; set; } = "";
     /// <summary>用于区分硬盘的标识(真实序列号)：NVMe 为 Identify Controller 的 SN；读取失败时回退为 Windows 提供的 SerialNumber</summary>
     public string Serial { get; set; } = "";
@@ -16,7 +17,9 @@ public class DiskInfo
 
     public bool IsSsd => MediaType == 4 || MediaType == 5;
     public bool IsNvme => BusType == 17;
-    public string TypeText => IsNvme ? "NVMe SSD" : (IsSsd ? "SATA SSD" : (MediaType == 3 ? "HDD" : "磁盘"));
+    public string TypeText => IsNvme ? "NVMe SSD" : (IsSsd ? "SATA SSD" : (MediaType == 3 ? "HDD 机械硬盘" : BusType == 11 ? "SATA 硬盘" : "磁盘"));
+    public string Capacity => CapacityBytes == 0 ? "—" : CapacityBytes >= 1_000_000_000_000
+        ? $"{CapacityBytes / 1e12:0.##} TB" : $"{CapacityBytes / 1e9:0.#} GB";
     public string DisplayName => $"{Model}（{Serial}）";
 }
 
@@ -69,13 +72,15 @@ public class DayRow
 public class AppSettings
 {
     public List<string> SelectedSerials { get; set; } = new();
-    /// <summary>需要任务栏显示温度的硬盘序列号（默认空 = 功能关闭）</summary>
+    /// <summary>通知区域温度图标的硬盘序列号，沿用旧版配置字段。</summary>
     public List<string> TaskbarSerials { get; set; } = new();
     public double IntervalValue { get; set; } = 30;
     public string IntervalUnit { get; set; } = "分钟";   // "秒" | "分钟"
     public string DataPath { get; set; } = "";
     public bool AutoStart { get; set; } = false;
     public bool MinimizeToTray { get; set; } = true;
+    public bool AutoCheckUpdates { get; set; } = true;
+    public string IgnoredUpdateVersion { get; set; } = "";
     public string BackgroundMode { get; set; } = "纯色"; // "纯色" | "图片"
     public string BackgroundColor { get; set; } = "#FF0C121E";
     public string BackgroundImage { get; set; } = "";

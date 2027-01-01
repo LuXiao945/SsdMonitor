@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="SSD 硬盘监测" Height="698" Width="1000" MinWidth="680" MinHeight="500"
         Background="#0C121E" Foreground="#EAF0FA" FontSize="13" FontFamily="Microsoft YaHei UI"
-        WindowStartupLocation="CenterScreen" UseLayoutRounding="True"
+        WindowStartupLocation="CenterScreen" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display"
         Loaded="Window_Loaded" Closing="Window_Closing" StateChanged="Window_StateChanged">
     <Window.Resources>
         <ResourceDictionary>
@@ -31,14 +31,14 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="2.5*"/>
-            <RowDefinition Height="*" MaxHeight="204" MinHeight="106"/>
+            <RowDefinition Height="*" MaxHeight="134" MinHeight="106"/>
         </Grid.RowDefinitions>
 
         <Border Background="#F4111927" BorderBrush="{StaticResource Edge}" BorderThickness="0,0,0,1">
             <StackPanel Margin="20,0">
                 <DockPanel Height="67">
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button Click="BtnRecordNow_Click" Style="{StaticResource Primary}" ToolTip="立即采集一次温度和读写量">
+                        <Button x:Name="BtnRecordNow" Click="BtnRecordNow_Click" Style="{StaticResource Primary}" ToolTip="立即记录所选 SSD 的温度和读写量">
                             <StackPanel Orientation="Horizontal">
                                 <Path Style="{StaticResource Glyph}" Stroke="#0B2B29" Data="M8 1 A7 7 0 1 1 7.99 1 M8 5.5 A2.5 2.5 0 1 1 7.99 5.5 Z"/>
                                 <TextBlock Text="立即记录"/>
@@ -50,6 +50,8 @@
                                 <TextBlock Text="数据目录"/>
                             </StackPanel>
                         </Button>
+                        <Button x:Name="CheckUpdates" Click="CheckUpdates_Click" Margin="9,0,0,0" Content="检查更新"
+                                Padding="11,7" MinWidth="82"/>
                         <Button Click="BtnSettings_Click" Margin="9,0,0,0">
                             <StackPanel Orientation="Horizontal">
                                 <Path Style="{StaticResource Glyph}" Data="M1 4 H4 M8 4 H15 M1 12 H9 M13 12 H15 M6 2 A2 2 0 1 1 5.99 2 M11 10 A2 2 0 1 1 10.99 10"/>
@@ -65,6 +67,22 @@
                         <TextBlock Text="SSD 硬盘监测" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
                     </StackPanel>
                 </DockPanel>
+                <Border x:Name="UpdateNotice" Visibility="Collapsed" Background="#142E38" BorderBrush="#29505B"
+                        BorderThickness="1" CornerRadius="8" Padding="13,10" Margin="0,0,0,10">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                            <Button x:Name="IgnoreUpdate" Content="忽略此版本" Click="IgnoreUpdate_Click" Padding="10,6"
+                                    ToolTip="不再自动提醒这一版。手动检查仍可查看，后续新版会正常提醒。"/>
+                            <Button x:Name="DismissUpdate" Content="稍后提醒" Click="DismissUpdate_Click" Margin="8,0,0,0" Padding="10,6"/>
+                            <Button x:Name="OpenRelease" Content="前往下载" Click="OpenRelease_Click" Margin="8,0,0,0"
+                                    Style="{StaticResource Primary}" Padding="12,6" ToolTip="在浏览器中打开此版本的 GitHub 发布页"/>
+                        </StackPanel>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock x:Name="UpdateTitle" Style="{StaticResource Heading}" Foreground="{StaticResource Accent}" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="UpdateDetail" Style="{StaticResource Caption}" Foreground="#B8CDDB" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
                 <Border BorderBrush="{StaticResource Edge}" BorderThickness="0,1,0,0" Padding="0,10">
                     <DockPanel>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center"
@@ -112,6 +130,7 @@
                                 <StackPanel>
                                     <DockPanel>
                                         <Button DockPanel.Dock="Right" Click="BtnChart_Click" VerticalAlignment="Center" Padding="12,6"
+                                                Visibility="{Binding HistoryVisible}" Margin="8,0,0,0"
                                                 ToolTip="查看温度趋势、读写量和进程记录">
                                             <StackPanel Orientation="Horizontal">
                                                 <Path Style="{StaticResource Glyph}" Stroke="{StaticResource Accent}"
@@ -119,6 +138,13 @@
                                                 <TextBlock Text="历史图表"/>
                                             </StackPanel>
                                         </Button>
+                                        <Button DockPanel.Dock="Right" Click="BtnSmart_Click" VerticalAlignment="Center" Padding="13,6"
+                                                ToolTip="读取并查看这块硬盘的 SMART 信息" Content="SMART" FontWeight="SemiBold"/>
+                                        <StackPanel DockPanel.Dock="Right" Visibility="{Binding SnapshotVisible}" Margin="0,0,18,0"
+                                                    VerticalAlignment="Center" ToolTip="上次读取的温度和时间。点击 SMART 刷新，不写入历史记录。">
+                                            <TextBlock Text="{Binding CurrTemp}" Foreground="#FFAE70" FontFamily="Segoe UI Semibold" FontSize="19" HorizontalAlignment="Center"/>
+                                            <TextBlock Text="{Binding SnapshotText}" Style="{StaticResource Caption}" HorizontalAlignment="Center"/>
+                                        </StackPanel>
                                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,18,0" VerticalAlignment="Center">
                                             <Ellipse Height="7" Width="7" Fill="{Binding StatusBrush}" Margin="0,0,6,0"/>
                                             <TextBlock Text="{Binding StatusBadge}" FontSize="12" Foreground="{Binding StatusBrush}"/>
@@ -138,7 +164,7 @@
                                             </DockPanel>
                                         </StackPanel>
                                     </DockPanel>
-                                    <Border BorderBrush="{StaticResource Edge}" BorderThickness="0,1,0,0" Margin="0,13,0,0" Padding="0,11,0,0">
+                                    <Border Visibility="{Binding HistoryVisible}" BorderBrush="{StaticResource Edge}" BorderThickness="0,1,0,0" Margin="0,13,0,0" Padding="0,11,0,0">
                                         <Grid MinHeight="54">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="1.8*" MinWidth="166"/>

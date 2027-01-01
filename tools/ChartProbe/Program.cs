@@ -31,6 +31,39 @@ class Program
     static void Main(string[] args)
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
+        if (args.SequenceEqual(["--test-update"]))
+        {
+            var version = GitHubUpdates.LatestAsync(CancellationToken.None).GetAwaiter().GetResult();
+            Console.WriteLine($"当前 v{GitHubUpdates.Format(GitHubUpdates.Current)}，GitHub 正式版 {version?.Tag ?? "未找到"}");
+            return;
+        }
+        if (args.SequenceEqual(["--test-smart"]))
+        {
+            var disks = DiskEnumerator.Enumerate();
+            Check(disks.Count > 0, "未枚举到硬盘");
+            foreach (var drive in disks.OrderBy(d => d.DriveIndex))
+            {
+                var details = SmartDetails.Read(drive);
+                Console.WriteLine($"磁盘 {drive.DriveIndex} {details.TypeFor(drive)} {drive.Capacity} {details.Temp}°C {details.Status} {details.Rows.Count} 项，含阈值 {details.Rows.Count(r => r.Threshold.Length > 0 && r.Threshold != "—")}");
+                if (details.Rows.Count == 0) Environment.ExitCode = 1;
+                if (drive.IsNvme)
+                {
+                    CheckNvmeIds(details);
+                    Console.WriteLine("NVMe ID  " + string.Join(" ", details.Rows.Select(r => r.Id)));
+                    continue;
+                }
+                foreach (var row in details.Rows.Where(r => r.Id is "05" or "C5" or "C6"))
+                    Console.WriteLine($"{row.Id} {row.Raw} {row.RawTip}");
+            }
+            return;
+        }
+        if (args.SequenceEqual(["--test-tray"]))
+        {
+            TrayChecks.TestShell();
+            return;
+        }
+        UpdateChecks.Run();
+        TrayChecks.RenderPreview();
         TemperatureDevice.VerifyPackage();
         if (args.FirstOrDefault() == TemperatureHost.Mode)
         {
@@ -207,24 +240,31 @@ class Program
     static void PreviewWindows()
     {
         List<DiskInfo> disks = [
-            new() { Serial = "TEST12345678", Model = "NVMe SSD 2 TB", MediaType = 4, BusType = 17 },
+            new() { Serial = "TEST12345678", Model = "NVMe SSD 2 TB", MediaType = 4, BusType = 17, CapacityBytes = 2_000_000_000_000 },
             new() { Serial = "TEST56789012", Model = "SATA SSD 1 TB", MediaType = 4, BusType = 11 }
         ];
+        var hdd = new DiskInfo { DriveIndex = 2, Model = "SATA HDD 1 TB", Serial = "TEST56789013", MediaType = 3, BusType = 11, CapacityBytes = 1_000_000_000_000 };
+        var snapshot = CheckSmart(disks[0], hdd);
         var main = new MainWindow(preview: true);
         ((ItemsControl)main.FindName("DisksPanel")).ItemsSource = disks.Select((disk, i) => new DiskCardVm
         {
-            Model = disk.Model, TypeBadge = disk.TypeText, SerialText = "SN  " + disk.Serial,
+            Disk = disk, Model = disk.Model, TypeBadge = disk.TypeText, SerialText = "SN  " + disk.Serial,
             StatusBadge = "正常", StatusBrush = Brushes.MediumAquamarine,
             CurrTemp = i == 0 ? "38 °C" : "33 °C", TodayMin = "29 °C", TodayMax = i == 0 ? "43 °C" : "37 °C",
             TotalWrite = i == 0 ? "17,540.00" : "4,388.31", TotalRead = i == 0 ? "50,440.00" : "7,591.80",
             TodayWrite = i == 0 ? "160.00" : "3.16", TodayRead = i == 0 ? "12.00" : "65.28",
-        }).ToList();
+        }).Append(DiskCardVm.ViewOnly(hdd, snapshot)).ToList();
         ((TextBlock)main.FindName("TxtGpuTemp")).Text = "46 °C";
-        ((TextBlock)main.FindName("TxtStatus")).Text = "2 块硬盘   ·   间隔 30 分钟   ·   上次记录 15:00:00";
+        ((TextBlock)main.FindName("TxtStatus")).Text = "2 块记录   ·   1 块仅查看   ·   间隔 30 分钟   ·   上次记录 15:00:00";
         ((TextBlock)main.FindName("TxtCountdown")).Text = "下次记录  12:39";
         ((TextBox)main.FindName("LogBox")).Text = "[14:30:00] 开始记录，间隔 30 分钟，共 2 块硬盘\n[15:00:00] 已记录 2 块硬盘";
-        RenderWindow(main, "main", 984, 659);
+        RenderWindow(main, "main", 984, 718);
         RenderWindow(main, "main-small", 664, 461);
+        main.ShowAvailableUpdate(new PublishedVersion("v1.8.0", GitHubUpdates.Parse("v1.8.0")));
+        RenderWindow(main, "update", 984, 718);
+        RenderWindow(main, "update-small", 664, 461);
+        ((Button)main.FindName("DismissUpdate")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(((Border)main.FindName("UpdateNotice")).Visibility == Visibility.Collapsed, "稍后提醒未关闭提示");
         main.Close();
         var settings = new SettingsWindow(new AppSettings
         {
@@ -234,6 +274,85 @@ class Program
         RenderWindow(settings, "settings", 644, 701);
         RenderWindow(settings, "settings-small", 534, 471);
         settings.Close();
+    }
+
+    static void CheckNvmeIds(SmartDetails details)
+    {
+        var rows = details.Rows;
+        Check(rows.Take(15).Select(r => r.Id).SequenceEqual(
+            new[] { "01", "02", "03", "04", "05", "06", "07", "08", "09", "0A", "0B", "0C", "0D", "0E", "0F" }),
+            "NVMe 基础项目 ID 不完整");
+        Check(rows[5].Name == "主机累计读取" && rows[5].NvmeOffset == 32 &&
+            rows[6].Name == "主机累计写入" && rows[6].NvmeOffset == 48 &&
+            rows[11].Name == "通电时间" && rows[11].NvmeOffset == 128, "NVMe 编号与日志字段不匹配");
+        Check(rows.All(r => !r.InspectSectorCount && r.RawTip == r.Raw && r.IdTip.Contains("02h")) &&
+            rows.Select(r => r.Id).Distinct().Count() == rows.Count, "NVMe 误用了 ATA 属性解释或有重复 ID");
+    }
+
+    static SmartDetails CheckSmart(DiskInfo ssd, DiskInfo hdd)
+    {
+        var unknown = new DiskInfo { MediaType = 0, BusType = 11, Serial = "MISSING_TYPE" };
+        var config = new AppSettings { DataPath = Path.Combine(AppContext.BaseDirectory, "fakedata"), SelectedSerials = [ssd.Serial, hdd.Serial, unknown.Serial] };
+        using var recorder = new Recorder(config, [ssd, hdd, unknown]);
+        Check(recorder.GetSelectedSerials().SequenceEqual([ssd.Serial]), "机械盘进入记录列表");
+        recorder.Restart(config, [hdd, unknown]);
+        Check(!recorder.IsRunning && recorder.GetSelectedSerials().Count == 0, "只读盘启动了采样定时器");
+        Check(SmartDetails.Matches(@"SCSI\XYZ\1", @"scsi\xyz\1_0") &&
+            !SmartDetails.Matches(@"SCSI\XYZ\1", @"SCSI\ABC\1_0"), "SMART 硬盘匹配错误");
+        byte[] data = new byte[512], limits = new byte[512];
+        byte[] ids = [1, 3, 4, 5, 7, 9, 10, 12, 192, 193, 194, 196, 197, 198, 199, 200];
+        for (int i = 0; i < ids.Length; i++)
+        {
+            int offset = 2 + i * 12;
+            data[offset] = ids[i];
+            data[offset + 3] = 100;
+            data[offset + 4] = 98;
+            data[offset + 5] = ids[i] switch { 194 => 32, 3 => 87, 4 => 215, 5 => 2, 9 => 227, 12 => 169, _ => 0 };
+            int slot = 2 + (ids.Length - i - 1) * 12;
+            limits[slot] = ids[i];
+            limits[slot + 1] = ids[i] == 5 ? (byte)36 : (byte)0;
+        }
+        data[12] = 129;
+        var ata = SmartDetails.Ata(data, limits, false);
+        Check(ata.Temp == 32 && ata.Rows.Single(r => r.Id == "05") is { Threshold: "36", InspectSectorCount: true } &&
+            !ata.Rows.Single(r => r.Id == "C5").InspectSectorCount &&
+            ata.Rows[0].Raw == "810000000000" && ata.TypeFor(unknown).Contains("推断") && !unknown.IsSsd, "ATA 解析错误");
+        Check(SmartDetails.Ata([], null, null).Rows.Count == 0 &&
+            SmartDetails.Ata(data, null, null).Rows[0].Threshold == "—", "缺失属性处理失败");
+        var win = new SmartWindow(hdd, true);
+        win.Display(ata);
+        RenderWindow(win, "smart-hdd", 760, 715);
+        RenderWindow(win, "smart-small", 618, 410);
+        win.Display(SmartDetails.Failed("控制器未提供此硬盘的 SMART 属性"));
+        Check(((DataGrid)win.FindName("Table")).Items.Count == 0, "刷新失败仍保留旧数据");
+        win.Close();
+
+        byte[] log = new byte[512];
+        log[3] = 100; log[4] = 10; log[5] = 3;
+        BitConverter.GetBytes((ushort)311).CopyTo(log, 1);
+        BitConverter.GetBytes(98515625L).CopyTo(log, 32);
+        BitConverter.GetBytes(34257812L).CopyTo(log, 48);
+        for (int i = 2; i < 8; i++) BitConverter.GetBytes(7589962 / (i * i * i * i)).CopyTo(log, 32 + i * 16);
+        var nvme = SmartDetails.Nvme(log, 38);
+        CheckNvmeIds(nvme);
+        Check(nvme.Rows.Count == 15 && nvme.Rows[5].Raw == "98515625", "NVMe 日志解析错误");
+        log[0] = 8; log[47] = 128;
+        var warning = SmartDetails.Nvme(log, 38);
+        CheckNvmeIds(warning);
+        BitConverter.GetBytes((ushort)306).CopyTo(log, 202);
+        BitConverter.GetBytes((ushort)312).CopyTo(log, 214);
+        var sensors = SmartDetails.Nvme(log, 38);
+        CheckNvmeIds(sensors);
+        Check(sensors.Rows[^2] is { Id: "13", NvmeOffset: 202 } && sensors.Rows[^1] is { Id: "19", NvmeOffset: 214 },
+            "缺失传感器导致编号变化");
+        Check(warning.Warning == true && warning.Rows[0].Value.Contains("只读") && warning.Rows[5].Raw.Length == 39, "NVMe 预警或计数器溢出");
+        win = new SmartWindow(ssd, true);
+        win.Display(nvme);
+        Check(((DataGrid)win.FindName("Table")).Columns[0].Visibility == Visibility.Visible, "NVMe ID 列不可见");
+        RenderWindow(win, "smart-nvme", 760, 715);
+        RenderWindow(win, "smart-nvme-small", 618, 410);
+        win.Close();
+        return ata;
     }
 
     static void CheckDailySegments(PlotModel model, List<RecordEntry> records)

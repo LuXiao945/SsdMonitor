@@ -46,7 +46,7 @@ public class Recorder : IDisposable
     public Recorder(AppSettings settings, List<DiskInfo> disks)
     {
         _settings = settings;
-        _disks = disks;
+        _disks = disks.Where(d => d.IsSsd).ToList();
         LoadTodayAggs();
     }
 
@@ -54,7 +54,7 @@ public class Recorder : IDisposable
     {
         lock (_lock)
         {
-            if (IsRunning) return;
+            if (IsRunning || _disks.Count == 0) return;
             IsRunning = true;
             NextTickTime = DateTime.Now.AddSeconds(_settings.IntervalSeconds);
             _timer = new System.Threading.Timer(state => _ = TickAsync(false), null,
@@ -73,7 +73,7 @@ public class Recorder : IDisposable
             _timer = null;
             IsRunning = false;
             _settings = settings;
-            _disks = disks;
+            _disks = disks.Where(d => d.IsSsd).ToList();
             _latestTemperatures = default;
         }
         _aggs.Clear();

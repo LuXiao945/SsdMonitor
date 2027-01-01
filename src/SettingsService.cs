@@ -31,17 +31,19 @@ public static class SettingsService
         return def;
     }
 
-    public static void Save(AppSettings s)
+    public static bool Save(AppSettings s)
     {
         Normalize(s);
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(ConfigPath));
             File.WriteAllText(ConfigPath, JsonSerializer.Serialize(s, new JsonSerializerOptions { WriteIndented = true }));
+            return true;
         }
         catch (Exception ex)
         {
             AppLog.Post("保存配置失败: " + ex.Message);
+            return false;
         }
     }
 

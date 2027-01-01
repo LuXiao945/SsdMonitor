@@ -98,7 +98,7 @@
                     <StackPanel>
                         <DockPanel Margin="0,0,0,7">
                             <Path Style="{StaticResource Glyph}" Stroke="{StaticResource Accent}" Data="M1 12 L5 3 H19 L23 12 V20 H1 Z M1 12 H23 M5 16 H7 M10 16 H12"/>
-                            <TextBlock Style="{StaticResource Heading}" Text="硬盘与任务栏"/>
+                            <TextBlock Style="{StaticResource Heading}" Text="硬盘与托盘温度"/>
                         </DockPanel>
                         <ItemsControl x:Name="DiskList" HorizontalContentAlignment="Stretch">
                             <ItemsControl.ItemTemplate>
@@ -106,8 +106,8 @@
                                     <Border BorderBrush="{StaticResource Edge}" BorderThickness="0,0,0,1" Padding="0,7">
                                         <DockPanel>
                                             <CheckBox DockPanel.Dock="Right" IsChecked="{Binding ShowInTaskbar}" Margin="12,0,0,0"
-                                                      Content="任务栏显示温度" FontSize="12" Foreground="#B3D6FB"
-                                                      ToolTip="Windows 10 使用任务栏工具栏，Windows 11 在托盘区左侧显示悬浮温度。"/>
+                                                      Content="托盘显示温度" FontSize="12" Foreground="#B3D6FB"
+                                                      ToolTip="每块硬盘显示一个温度数字。悬停查看盘符和型号，右键打开菜单。"/>
                                             <CheckBox IsChecked="{Binding Selected}" ToolTip="{Binding Text}">
                                                 <StackPanel>
                                                     <TextBlock Text="{Binding Disk.Model}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
@@ -121,12 +121,11 @@
                         </ItemsControl>
                         <TextBlock x:Name="TxtNoSsd" Text="未检测到 SSD 硬盘" FontSize="12" Foreground="#FF9C99"
                                    Visibility="Collapsed" Margin="0,6"/>
-                        <TextBlock Text="勾选要记录的硬盘。任务栏温度可单独开启，首次启用时请允许 Windows 显示工具栏。"
+                        <TextBlock Text="左侧选择要记录的 SSD，右侧可开启托盘温度，每 5 秒刷新一次。&#10;机械硬盘在主界面仅供查看，不写入历史记录。&#10;若看不到数字，点击任务栏右下角的 ∧，将温度图标拖到时钟旁。"
                                    Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,9,0,0"/>
                         <StackPanel Orientation="Horizontal">
-                            <Button x:Name="BtnUninstallBand" Content="卸载任务栏组件" Click="BtnUninstallBand_Click" FontSize="12"
+                            <Button x:Name="BtnUninstallBand" Content="卸载旧版 SSD 温度工具栏" Click="BtnUninstallBand_Click" FontSize="12"
                                     Foreground="#FCA6A6" Padding="10,4" Margin="0,10,0,0"/>
-                            <TextBlock x:Name="TxtBandState" Style="{StaticResource Caption}" Margin="10,10,0,0"/>
                         </StackPanel>
                     </StackPanel>
                 </Border>
@@ -190,6 +189,8 @@
                             <CheckBox x:Name="ChkAutoStart" Content="登录 Windows 后自动启动" Margin="0,0,22,0"/>
                             <CheckBox x:Name="ChkTray" Content="关闭窗口时最小化到托盘"/>
                         </WrapPanel>
+                        <CheckBox x:Name="ChkUpdates" Margin="0,12,0,0" Content="自动检查 GitHub 正式版更新"
+                                  ToolTip="启动时检查一次，持续运行时每 24 小时检查一次。可随时在主界面手动检查。"/>
                     </StackPanel>
                 </Border>
 
