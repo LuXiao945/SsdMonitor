@@ -61,8 +61,8 @@
    </StackPanel>
    <TextBlock Text="进程读写分析" Style="{StaticResource Heading}" FontSize="21" Margin="0,0,18,0"/>
    <ListBox x:Name="Layers" SelectedIndex="0" VerticalAlignment="Center">
-    <ListBoxItem Content="文件请求" ToolTip="查看发起读写的应用。统计成功完成的非分页文件请求，包含缓存写入。"/>
-    <ListBoxItem Content="物理磁盘" ToolTip="统计实际磁盘传输量。对可匹配的系统缓存回写估算原应用，无法确认的仍归 System。"/>
+    <ListBoxItem Content="文件请求" ToolTip="统计成功的非分页请求。系统代为复制时，根据应用打开的文件对象推断来源。"/>
+    <ListBoxItem Content="物理磁盘" ToolTip="统计实际磁盘传输量。对可匹配的系统预读、复制和缓存回写估算原应用，无法确认的仍归 System。"/>
    </ListBox>
    <ComboBox x:Name="Drives" VerticalContentAlignment="Center" Margin="14,0,6,0" Height="31" MaxWidth="350" HorizontalContentAlignment="Left" Foreground="{StaticResource Ink}">
     <ComboBox.Template>

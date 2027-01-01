@@ -27,6 +27,8 @@ internal sealed class IoTrace : IDisposable
     private readonly record struct Request(IoKey Key, bool Write, long Size, ulong File, int PathHash, long Offset);
     private readonly Dictionary<ulong, Request> _requests = new();
     private readonly WriteBackTracker _cache = new();
+    private readonly FileOriginTracker _origins = new();
+    private volatile bool _resetOrigins;
     private readonly object _gate = new();
     private Dictionary<IoKey, IoAmount> _pending = new();
     private readonly Dictionary<int, string> _names = new();
@@ -55,8 +57,18 @@ internal sealed class IoTrace : IDisposable
             parser.DiskIORead += e => Disk(e, false);
             parser.DiskIOWrite += e => Disk(e, true);
             parser.FileIOFileDelete += e => _cache.Forget(e.FileKey);
+            parser.FileIOCreate += e =>
+            {
+                ResetIfLost();
+                int pid = ProcessId(e.ProcessID, e.ThreadID);
+                _origins.Open(e.FileObject, e.IrpPtr, pid, _names.GetValueOrDefault(pid),
+                    PathHash(e.FileName), e.TimeStampRelativeMSec);
+            };
+            parser.FileIOCleanup += e => _origins.Close(e.FileObject);
+            parser.FileIOClose += e => _origins.Close(e.FileObject);
             parser.FileIOOperationEnd += e =>
             {
+                _origins.Complete(e.IrpPtr, (int)e.NtStatus >= 0);
                 _cache.End(e.IrpPtr);
                 if (_requests.Remove(e.IrpPtr, out var request) && (int)e.NtStatus >= 0)
                 {
@@ -97,20 +109,24 @@ internal sealed class IoTrace : IDisposable
 
     private void Disk(DiskIOTraceData e, bool write)
     {
+        ResetIfLost();
         var key = Key(e.TimeStamp, e.DiskNumber, IoLayer.Disk, e.ProcessID, e.ThreadID);
-        string owner = write && ((int)e.IrpFlags & 2) != 0
-            ? _cache.Consume(e.FileKey, e.ThreadID, e.DiskNumber, (uint)e.TransferSize, e.TimeStampRelativeMSec) : null;
+        bool paging = ((int)e.IrpFlags & 2) != 0;
+        string owner = write && paging
+            ? _cache.Consume(e.FileKey, e.ThreadID, e.DiskNumber, (uint)e.TransferSize, e.TimeStampRelativeMSec)
+            : _origins.Transfer(e.FileKey, e.ThreadID, write, paging, e.DiskNumber, (uint)e.TransferSize, e.TimeStampRelativeMSec);
         bool attributed = owner != null && key.Name == "System";
         if (attributed) key = key with { Name = owner };
-        Add(key, write, (uint)e.TransferSize, attributed);
+        Add(key, write, (uint)e.TransferSize, attributed && write && paging);
     }
 
     private void FileRequest(FileIOReadWriteTraceData e, bool write)
     {
-        // 分页写仅用于追溯物理写入，不再计入文件请求层。
-        if ((e.IoFlags & 2) != 0)
+        ResetIfLost();
+        bool paging = (e.IoFlags & 2) != 0;
+        if (paging && write)
         {
-            if (write) _cache.Begin(e.FileKey, PathHash(e.FileName), e.ThreadID, e.IrpPtr,
+            _cache.Begin(e.FileKey, PathHash(e.FileName), e.ThreadID, e.IrpPtr,
                 e.Offset, (uint)e.IoSize, e.TimeStampRelativeMSec);
             return;
         }
@@ -123,16 +139,37 @@ internal sealed class IoTrace : IDisposable
             lock (_gate) _skipped += _requests.Count;
             _requests.Clear();
             _cache.Reset();
+            _origins.Clear();
         }
-        _requests[e.IrpPtr] = new(Key(e.TimeStamp, disk, IoLayer.File, e.ProcessID, e.ThreadID), write,
-            (uint)e.IoSize, write && (e.IoFlags & 1) == 0 ? e.FileKey : 0, write ? PathHash(path) : 0, e.Offset);
+        int pid = ProcessId(e.ProcessID, e.ThreadID);
+        int hash = PathHash(path);
+        string owner = _origins.Resolve(e.FileObject, e.FileKey, pid, hash, e.TimeStampRelativeMSec, paging);
+        if (pid == 4 && (paging || (e.IoFlags & 1) != 0))
+            _origins.BeginTransfer(e.FileKey, e.ThreadID, e.IrpPtr, write, paging,
+                disk, owner, (uint)e.IoSize, e.TimeStampRelativeMSec);
+        if (paging) return;
+        var key = Key(e.TimeStamp, disk, IoLayer.File, pid, e.ThreadID);
+        if (owner != null) key = key with { Name = owner };
+        _requests[e.IrpPtr] = new(key, write, (uint)e.IoSize,
+            write && (e.IoFlags & 1) == 0 ? e.FileKey : 0, hash, e.Offset);
     }
+
+    private void ResetIfLost()
+    {
+        if (!_resetOrigins) return;
+        _resetOrigins = false;
+        _origins.Clear();
+        _cache.Reset();
+        _requests.Clear();
+    }
+
+    private int ProcessId(int pid, int tid) => pid > 0 ? pid : _threads.GetValueOrDefault(tid);
 
     private static int PathHash(string path) => string.IsNullOrEmpty(path) ? 0 : StringComparer.OrdinalIgnoreCase.GetHashCode(path);
 
     private IoKey Key(DateTime time, int disk, IoLayer layer, int pid, int tid)
     {
-        if (pid <= 0) pid = _threads.GetValueOrDefault(tid);
+        pid = ProcessId(pid, tid);
         string name = pid == 4 ? "System" : _names.GetValueOrDefault(pid, "未知进程");
         return new IoKey(time.Ticks / TimeSpan.TicksPerMinute, disk, layer, name);
     }
@@ -157,6 +194,7 @@ internal sealed class IoTrace : IDisposable
     {
         long lost = _lost;
         try { lost = _session.EventsLost; } catch { }
+        if (lost > _lost) _resetOrigins = true;
         string error = _error;
         if (finish)
         {

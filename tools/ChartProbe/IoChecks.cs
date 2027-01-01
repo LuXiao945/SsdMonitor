@@ -11,6 +11,46 @@ internal static class IoChecks
         if (!ok) throw new InvalidOperationException(message);
     }
 
+    private static void CheckFileOrigins()
+    {
+        var origins = new FileOriginTracker();
+        origins.Open(10, 1, 500, "explorer.exe", 100, 0);
+        Check(origins.Resolve(10, 20, 4, 100, 1) == null, "未确认打开的文件被认领");
+        origins.Complete(1, false);
+        Check(origins.Resolve(10, 20, 4, 100, 2) == null, "打开失败仍保留来源");
+        origins.Open(10, 2, 500, "explorer.exe", 100, 3);
+        origins.Complete(2, true);
+        Check(origins.Resolve(10, 20, 4, 100, 4) == "explorer.exe" &&
+              origins.Resolve(11, 20, 4, 100, 4) == null, "系统代写未按打开实例区分");
+        origins.Open(10, 3, 501, "other.exe", 100, 5);
+        origins.Complete(3, true);
+        Check(origins.Resolve(10, 20, 4, 100, 6) == "other.exe", "对象复用仍保留旧来源");
+        Check(origins.Resolve(10, 20, 500, 100, 7) == null &&
+              origins.Resolve(10, 20, 4, 100, 8) == null, "共享文件对象误判");
+        origins.Open(11, 4, 500, "explorer.exe", 100, 9);
+        origins.Complete(4, true);
+        origins.Close(11);
+        Check(origins.Resolve(11, 20, 4, 100, 10) == null, "已关闭文件被认领");
+        void Read(ulong irp, string name) => origins.BeginTransfer(20, 55, irp, false, true, 1, name, 4096, 11);
+        string Consume(int disk = 1) => origins.Transfer(20, 55, false, true, disk, 4096, 12);
+        Read(5, "explorer.exe");
+        Read(6, "explorer.exe");
+        Check(Consume() == "explorer.exe" && Consume() == "explorer.exe" && Consume() == null,
+            "并发预读归属或字节上限错误");
+        origins.Complete(6, true);
+        origins.Complete(5, true);
+        Read(7, "explorer.exe");
+        Check(Consume(0) == null, "预读跨盘误判");
+        origins.Complete(7, true);
+        Read(8, "explorer.exe");
+        Read(9, "other.exe");
+        Check(Consume() == null, "混合来源的预读误判");
+        origins.BeginTransfer(21, 55, 10, true, false, 0, "explorer.exe", 4096, 13);
+        Check(origins.Transfer(21, 55, true, false, 0, 4096, 14) == "explorer.exe",
+            "目标盘直接写入未追溯");
+        Console.WriteLine("复制代写、文件对象复用、关闭、共享、跨盘与并发预读测试通过。");
+    }
+
     private static void CheckWriteBack()
     {
         var cache = new WriteBackTracker();
@@ -43,6 +83,7 @@ internal static class IoChecks
 
     internal static void Run(Action<Window, string, int, int> render)
     {
+        CheckFileOrigins();
         CheckWriteBack();
         var root = Path.Combine(AppContext.BaseDirectory, "fakedata", "io-" + Guid.NewGuid().ToString("N"));
         var old = App.Settings;

@@ -98,8 +98,8 @@ public partial class IoWindow : Window
             Hint.Foreground = lost > 0 ? Brushes.LightSalmon : (Brush)FindResource("Muted");
             string info = lost == 0 ? "" : $"丢失 {lost:N0} 个事件，数据不完整   ·   ";
             Hint.Text = info + IoService.Status + "   ·   " + (layer == IoLayer.Disk
-                ? "回写估算已包含在写入量内。无法追溯的保留在 System，查看应用写入请切换到“文件请求”。"
-                : "按应用统计成功的文件请求，每分钟更新。与物理磁盘数据不能相加。") +
+                ? "复制和回写按来源估算，回写已计入写入量。无法追溯的保留在 System。"
+                : "按应用统计文件请求。跨盘复制时，源盘统计读取，目标盘统计写入。") +
                 (disk == null ? " 未定位的卷单独列出。" : "");
         }
         catch (Exception ex)
@@ -170,7 +170,7 @@ public partial class IoWindow : Window
         GridRows.FrozenColumnCount = 1;
         GridRows.ItemsSource = _ranks;
         Empty.Visibility = _ranks.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        Empty.Text = "所选时段暂无达标进程。每分钟汇总一次，可在设置中调低每日写入门槛。";
+        Empty.Text = "所选时段暂无达标进程。每分钟汇总一次。查看只读进程可将“每日最低写入”设为 0。";
         PieTitle.Text = metric + "占比 · 前十名";
         DrawPie();
         GridRows.SelectedItem = _ranks.FirstOrDefault(r => r.Name == last) ?? _ranks.FirstOrDefault();
