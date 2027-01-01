@@ -1,0 +1,11 @@
+* text=auto
+*.cs text eol=lf
+*.xaml text eol=lf
+*.csproj text eol=lf
+*.md text eol=lf
+*.dll binary
+*.sys binary
+*.bin binary
+*.cat binary
+*.inf binary
+*.zip binary

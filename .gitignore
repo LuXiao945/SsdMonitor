@@ -1,0 +1,30 @@
+# Local configuration and telemetry
+config.json
+SmartData/
+records/
+*.jsonl
+*.xlsx
+*.marker
+*.log
+.env*
+
+# Development environment and build outputs
+.vs/
+.idea/
+.vscode/
+bin/
+obj/
+*.user
+*.suo
+*.pdb
+*.exe
+*.dll
+!src/Native/DeviceCallback.dll
+*.previous
+/band/
+/存档点/
+/发行包/
+/tools/调试资料/
+/tools/SsdBand-*/
+/tools/*.zip
+/tools/CpuSensor/release_*.zip

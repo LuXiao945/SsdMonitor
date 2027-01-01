@@ -1,0 +1,299 @@
+<Window x:Class="SsdMonitor.ChartWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:oxy="http://oxyplot.org/wpf"
+        Title="历史图表" Height="841" Width="1320" MinWidth="956" MinHeight="644"
+        WindowStartupLocation="CenterOwner" Background="#0C121E" Foreground="#EAF0FA"
+        PreviewKeyDown="OnChartKeyDown" FontFamily="Microsoft YaHei UI" FontSize="13" UseLayoutRounding="True">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/SsdMonitor;component/MonitorStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+            <Style TargetType="CheckBox">
+                <Setter Property="IsChecked" Value="True"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="FontSize" Value="12"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="CheckBox">
+                            <Border x:Name="Toggle" CornerRadius="5" Padding="0,5" Margin="2,0" Background="#1D293C">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                    <Border x:Name="Tick" Width="13" Height="13" Background="{TemplateBinding Foreground}"
+                                            VerticalAlignment="Center" CornerRadius="4" Margin="0,0,6,0">
+                                        <Path x:Name="Mark" Data="M3,6.5 L5.5,9 L10,4" Stroke="#10202D" StrokeLineJoin="Round"
+                                              StrokeEndLineCap="Round" StrokeStartLineCap="Round" StrokeThickness="1.6"/>
+                                    </Border>
+                                    <ContentPresenter x:Name="Label" TextElement.Foreground="{StaticResource Ink}"/>
+                                </StackPanel>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsChecked" Value="False">
+                                    <Setter TargetName="Toggle" Property="Background" Value="#111927"/>
+                                    <Setter TargetName="Tick" Property="Background" Value="#37465F"/>
+                                    <Setter TargetName="Mark" Property="Visibility" Value="Hidden"/>
+                                    <Setter TargetName="Label" Property="Opacity" Value="0.65"/>
+                                </Trigger>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Toggle" Property="Background" Value="#2A3B52"/>
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="Toggle" Property="Background" Value="#324259"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <ControlTemplate x:Key="Trend" TargetType="ContentControl">
+                <Border BorderBrush="#263247" BorderThickness="0,1,0,0">
+                    <Grid Margin="14,2,0,2">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="130"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse Width="7" Height="7" Fill="{TemplateBinding Foreground}" Margin="0,0,8,0"/>
+                                <ContentPresenter TextElement.Foreground="#BAC9D9" TextElement.FontSize="12"/>
+                            </StackPanel>
+                            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,4,0,0">
+                                <TextBlock Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                                           FontFamily="Segoe UI Semibold" FontSize="19"/>
+                            </Viewbox>
+                        </StackPanel>
+                        <Grid Grid.Column="1" ClipToBounds="True">
+                            <oxy:PlotView Model="{Binding}" Background="Transparent" PreviewMouseMove="OnPlotMove"
+                                          PreviewMouseLeftButtonDown="OnPickPoint" PreviewMouseRightButtonDown="OnNavigate"
+                                          MouseLeave="OnPlotLeave" PreviewMouseWheel="OnNavigate"/>
+                            <TextBlock x:Name="NoData" Style="{StaticResource Caption}" Text="该时段暂无读数"
+                                       Background="#141D2C" IsHitTestVisible="False" Visibility="Collapsed"
+                                       Padding="8,2" Margin="38,0,78,12" HorizontalAlignment="Center"/>
+                            <Rectangle Fill="#BAC8F4F5" Width="1" HorizontalAlignment="Left" Margin="0,5,0,5" IsHitTestVisible="False"
+                                       RenderTransform="{Binding CursorPosition, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                        </Grid>
+                    </Grid>
+                </Border>
+                <ControlTemplate.Triggers>
+                    <DataTrigger Binding="{Binding Series.Count}" Value="0">
+                        <Setter TargetName="NoData" Property="Visibility" Value="Visible"/>
+                    </DataTrigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate>
+            <ControlTemplate x:Key="Distribution" TargetType="ContentControl">
+                <Border Style="{StaticResource SurfacePanel}" Padding="16,14,16,12">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <DockPanel LastChildFill="False">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource Glyph}" Stroke="{TemplateBinding Foreground}" Width="17" Height="17"
+                                      Data="M7,1 A8,8 0 1 0 16,10 H7 Z M10,0 V7 H17 A8,8 0 0 0 10,0 Z"/>
+                                <TextBlock Text="{Binding Heading}" Style="{StaticResource Heading}"/>
+                            </StackPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <TextBlock Text="{Binding TodayLabel}" Style="{StaticResource Caption}" Margin="0,0,8,0"/>
+                                <TextBlock Text="{Binding TodayText}" FontSize="16" FontFamily="Segoe UI Semibold"/>
+                            </StackPanel>
+                        </DockPanel>
+                        <Grid Grid.Row="1" x:Name="PieBody" Margin="0,10,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="1.17*" MinWidth="182"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid Margin="0,0,15,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="3*"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <oxy:PlotView Grid.ColumnSpan="3" Model="{Binding Model}" Background="Transparent"/>
+                                <Viewbox Grid.Column="1" StretchDirection="DownOnly" IsHitTestVisible="False">
+                                    <StackPanel>
+                                        <TextBlock Text="时段合计" Style="{StaticResource Caption}" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="{Binding TotalText}" Margin="0,3,0,0" FontFamily="Segoe UI Semibold" FontSize="16"
+                                                   Foreground="{StaticResource Ink}" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Viewbox>
+                            </Grid>
+                            <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                          VerticalAlignment="Center">
+                                <ItemsControl ItemsSource="{Binding Items}" Foreground="#DBE5F2" FontSize="12">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Height="29">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="15"/>
+                                                    <ColumnDefinition Width="Auto" MinWidth="36"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="45"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Ellipse Width="8" Height="8" Fill="{Binding Fill}" HorizontalAlignment="Left"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="2" Text="{Binding Amount}" FontFamily="Segoe UI Semibold" VerticalAlignment="Center"
+                                                           HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" ToolTip="{Binding Amount}"/>
+                                                <TextBlock Grid.Column="3" Text="{Binding Share}" Style="{StaticResource Caption}"
+                                                           FontFamily="Segoe UI" HorizontalAlignment="Right"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Grid>
+                        <TextBlock x:Name="PieEmpty" Grid.Row="1" Visibility="Collapsed" Text="该时段暂无增量"
+                                   Style="{StaticResource Caption}" HorizontalAlignment="Center"/>
+                    </Grid>
+                </Border>
+                <ControlTemplate.Triggers>
+                    <DataTrigger Binding="{Binding TotalGb}" Value="0">
+                        <Setter TargetName="PieBody" Property="Visibility" Value="Collapsed"/>
+                        <Setter TargetName="PieEmpty" Property="Visibility" Value="Visible"/>
+                    </DataTrigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate>
+            <Style x:Key="Readout" TargetType="TextBlock" BasedOn="{StaticResource Heading}">
+                <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                <Setter Property="Margin" Value="0,4,6,0"/>
+                <Setter Property="FontFamily" Value="Segoe UI Semibold, Microsoft YaHei UI"/>
+            </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+    <Grid Margin="16,12,16,8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <DockPanel Margin="0,2,0,14">
+            <Button DockPanel.Dock="Right" Margin="12,0,0,0" Click="OnReset" VerticalAlignment="Center" Padding="12,7">
+                <StackPanel Orientation="Horizontal">
+                    <Path Style="{StaticResource Glyph}" Data="M2 6 A7 7 0 1 1 3 13 M2 1 L2 6 L7 6"/>
+                    <TextBlock Text="重置缩放"/>
+                </StackPanel>
+            </Button>
+            <Border DockPanel.Dock="Right" Background="#141D2C" BorderBrush="{StaticResource Edge}" BorderThickness="1" CornerRadius="8" Padding="3">
+                <ListBox x:Name="Ranges" SelectedIndex="1" Background="Transparent" BorderThickness="0" Padding="0"
+                         SelectionChanged="OnRangeChanged" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Foreground" Value="#B6C8DD"/>
+                            <Setter Property="Cursor" Value="Hand"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Border x:Name="Item" Padding="14,5" Background="Transparent" CornerRadius="5">
+                                            <ContentPresenter/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Item" Property="Background" Value="#24334D"/>
+                                            </Trigger>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="Item" Property="Background" Value="#1A4448"/>
+                                                <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+                                                <Setter Property="FontWeight" Value="SemiBold"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBoxItem Content="今天"/>
+                    <ListBoxItem Content="最近7天"/>
+                    <ListBoxItem Content="最近30天"/>
+                    <ListBoxItem Content="全部"/>
+                </ListBox>
+            </Border>
+            <Border Width="36" Height="36" Background="#193B3F" CornerRadius="9" Margin="0,0,12,0">
+                <Path Style="{StaticResource Glyph}" Stroke="{StaticResource Accent}" Width="22" Height="21" Margin="0"
+                      StrokeThickness="1.8" Data="M1 1 V17 H21 M4 12 L9 7 L13 10 L21 2"/>
+            </Border>
+            <TextBlock Text="历史趋势" VerticalAlignment="Center" FontSize="20" FontWeight="SemiBold" Margin="0,0,18,0"/>
+            <TextBlock x:Name="DiskTitle" TextTrimming="CharacterEllipsis" Style="{StaticResource Caption}" FontSize="13" Margin="0,0,15,0"/>
+        </DockPanel>
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.95*"/>
+                <ColumnDefinition Width="*" MinWidth="350"/>
+            </Grid.ColumnDefinitions>
+            <Border Margin="0,0,12,0" Style="{StaticResource SurfacePanel}" Padding="0">
+                <DockPanel>
+                    <UniformGrid DockPanel.Dock="Top" Rows="1" Margin="8,9">
+                        <CheckBox x:Name="ChkTemp" Content="硬盘" ToolTip="显示或隐藏硬盘温度" Foreground="#FFB26B"/>
+                        <CheckBox x:Name="ChkCpu" Content="CPU" ToolTip="显示或隐藏 CPU 温度。优先读取 Intel 封装温度，读数缺失时留空。" Foreground="#FF8296"/>
+                        <CheckBox x:Name="ChkGpu" Content="GPU" ToolTip="显示或隐藏 GPU 温度。显卡驱动未提供读数时留空。" Foreground="#ADA1FF"/>
+                        <CheckBox x:Name="ChkWrite" Content="累计写入" ToolTip="显示或隐藏累计写入" Foreground="#69B3FF"/>
+                        <CheckBox x:Name="ChkRead" Content="累计读取" ToolTip="显示或隐藏累计读取" Foreground="#54DEC5"/>
+                        <CheckBox x:Name="ChkDaily" Content="每日写入" ToolTip="显示或隐藏每日写入" Foreground="#F7D577"/>
+                    </UniformGrid>
+                    <Grid>
+                        <TextBlock x:Name="TxtChoose" Text="勾选上方指标查看曲线" Style="{StaticResource Caption}"
+                                   HorizontalAlignment="Center" Visibility="Collapsed"/>
+                        <UniformGrid Columns="1">
+                            <ContentControl x:Name="TempCard" Template="{StaticResource Trend}" DataContext="{Binding Temp}"
+                                            Content="硬盘温度" Foreground="{Binding Foreground, ElementName=ChkTemp}"/>
+                            <ContentControl x:Name="CpuTempCard" Template="{StaticResource Trend}" DataContext="{Binding CpuTemp}"
+                                            Content="CPU 温度" Foreground="{Binding Foreground, ElementName=ChkCpu}"/>
+                            <ContentControl x:Name="GpuTempCard" Template="{StaticResource Trend}" DataContext="{Binding GpuTemp}"
+                                            Content="GPU 温度" Foreground="{Binding Foreground, ElementName=ChkGpu}"/>
+                            <ContentControl x:Name="WriteCard" Template="{StaticResource Trend}" DataContext="{Binding Write}"
+                                            Content="累计写入" Foreground="{Binding Foreground, ElementName=ChkWrite}"/>
+                            <ContentControl x:Name="ReadCard" Template="{StaticResource Trend}" DataContext="{Binding Read}"
+                                            Content="累计读取" Foreground="{Binding Foreground, ElementName=ChkRead}"/>
+                            <ContentControl x:Name="DailyCard" Template="{StaticResource Trend}" DataContext="{Binding DailyWrite}"
+                                            Content="每日写入" Foreground="{Binding Foreground, ElementName=ChkDaily}"/>
+                        </UniformGrid>
+                    </Grid>
+                </DockPanel>
+            </Border>
+            <UniformGrid Grid.Column="1" Columns="1">
+                <ContentControl DataContext="{Binding WritePie}" Foreground="#69B3FF" Template="{StaticResource Distribution}" Margin="0,0,0,6"/>
+                <ContentControl DataContext="{Binding ReadPie}" Foreground="#54DEC5" Template="{StaticResource Distribution}" Margin="0,6,0,0"/>
+            </UniformGrid>
+        </Grid>
+        <Border Grid.Row="2" Style="{StaticResource SurfacePanel}" Padding="15,11" Margin="0,12,0,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="192"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock x:Name="TxtTime" Style="{StaticResource Caption}" Foreground="#54DEC5"/>
+                    <TextBlock x:Name="TimeValue" Style="{StaticResource Readout}"/>
+                </StackPanel>
+                <Border Grid.Column="1" BorderBrush="{StaticResource Edge}" BorderThickness="1,0,0,0" Padding="16,0,0,0">
+                    <StackPanel>
+                        <TextBlock Text="CPU 占用最高" Style="{StaticResource Caption}"/>
+                        <TextBlock x:Name="CpuName" Style="{StaticResource Readout}"/>
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="2" BorderBrush="{StaticResource Edge}" BorderThickness="1,0,0,0" Padding="16,0,0,0">
+                    <StackPanel>
+                        <TextBlock Text="GPU 占用最高" Style="{StaticResource Caption}"/>
+                        <TextBlock x:Name="GpuName" Style="{StaticResource Readout}"/>
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="3" BorderBrush="{StaticResource Edge}" BorderThickness="1,0,0,0" Padding="16,0,0,0">
+                    <StackPanel>
+                        <TextBlock Text="磁盘读写最高" Style="{StaticResource Caption}"/>
+                        <TextBlock x:Name="DiskName" Style="{StaticResource Readout}"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+        <DockPanel Grid.Row="3" Margin="2,8,2,0">
+            <TextBlock x:Name="TxtSummary" DockPanel.Dock="Right" Style="{StaticResource Caption}"/>
+            <TextBlock x:Name="TxtHint" Style="{StaticResource Caption}"/>
+        </DockPanel>
+    </Grid>
+</Window>

@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>SsdMonitor</AssemblyName>
+    <RootNamespace>SsdMonitor</RootNamespace>
+    <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
+    <SuppressTfmSupportBuildWarnings>true</SuppressTfmSupportBuildWarnings>
+    <Version>1.4.0</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="ThirdParty\PawnIO\IntelMSR.bin" LogicalName="SsdMonitor.IntelMSR.bin" />
+    <EmbeddedResource Include="Native\DeviceCallback.dll" LogicalName="SsdMonitor.Driver.DeviceCallback.dll" />
+    <EmbeddedResource Include="ThirdParty\PawnIO\PawnIO.inf;ThirdParty\PawnIO\PawnIO.sys;ThirdParty\PawnIO\pawnio.cat">
+      <LogicalName>SsdMonitor.Driver.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+    <PackageReference Include="ClosedXML" Version="0.105.1" />
+    <PackageReference Include="OxyPlot.Wpf" Version="2.2.1" />
+    <PackageReference Include="System.Management" Version="9.0.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 避免 WinForms 命名空间与 WPF 类型冲突，WinForms 类型在代码中全限定使用 -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- SsdBand 是独立的 DeskBand 组件项目，排除其目录(含其 obj 生成的 AssemblyInfo) -->
+    <Compile Remove="SsdBand\**\*" />
+    <EmbeddedResource Remove="SsdBand\**\*" />
+    <None Remove="SsdBand\**\*" />
+    <Page Remove="SsdBand\**\*" />
+    <ApplicationDefinition Remove="SsdBand\**\*" />
+  </ItemGroup>
+
+</Project>

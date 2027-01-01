@@ -1,0 +1,18 @@
+SsdMonitor 1.4.0 · Intel CPU 温度支持
+
+程序内嵌未经修改的 IntelMSR.bin，用于调用 ioctl_read_msr。
+该模块来自 PawnIO.Modules 0.2.12，采用 LGPL-2.1-or-later 许可。
+许可全文见 COPYING，源码归档见 PawnIO.Modules-0.2.12-source.zip。
+源码和正式模块发布地址 https://github.com/namazso/PawnIO.Modules/releases/tag/0.2.12
+模块 SHA256  30A5A302283DE1E080DFEE99E686ECA91D7E53E911095CB91A320FB961F1CE12
+
+程序内嵌 PawnIO 2.2.0 官方 x64 签名驱动包（SYS、INF、CAT），文件未做修改。
+驱动采用 GPL-2.0-or-later 及项目 README 中的设备通信例外，许可全文见 COPYING.Driver。
+对应版本源码归档见 PawnIO-2.2.0-source.zip。安装包仅作为原始驱动的来源，不需要另外安装。
+官方网站 https://pawnio.eu/
+安装包发布地址 https://github.com/namazso/PawnIO.Setup/releases/tag/2.2.0
+驱动源代码及许可证 https://github.com/namazso/PawnIO/tree/2.2.0
+安装包 SHA256  1F519A22E47187F70A1379A48CA604981C4FCF694F4E65B734AAA74A9FBA3032
+
+本程序直接调用驱动的设备接口，无需安装其他硬件监测应用。
+通过 Windows 软件设备接口按需加载。退出时关闭设备，并请求 Windows 清理本次暂存的包。

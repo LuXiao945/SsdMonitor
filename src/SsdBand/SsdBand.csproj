@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <EnableComHosting>true</EnableComHosting>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>SsdBand</AssemblyName>
+    <RootNamespace>SsdBand</RootNamespace>
+    <SuppressTfmSupportBuildWarnings>true</SuppressTfmSupportBuildWarnings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.Management" Version="9.0.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 复用主程序的 SMART/硬盘/模型代码 -->
+    <Compile Include="..\Models.cs" Link="Shared\Models.cs" />
+    <Compile Include="..\AppLog.cs" Link="Shared\AppLog.cs" />
+    <Compile Include="..\DiskEnumerator.cs" Link="Shared\DiskEnumerator.cs" />
+    <Compile Include="..\SmartReader.cs" Link="Shared\SmartReader.cs" />
+    <Compile Include="..\NativeMethods.cs" Link="Shared\NativeMethods.cs" />
+  </ItemGroup>
+
+</Project>
