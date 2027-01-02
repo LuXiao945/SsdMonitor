@@ -323,8 +323,10 @@ class Program
         RenderWindow(main, "main", 984, 718);
         RenderWindow(main, "main-small", 664, 461);
         Check(((TextBlock)main.FindName("SettingsLabel")).Visibility == Visibility.Collapsed, "窄窗口操作栏没有收起");
-        var release = new PublishedVersion("v1.1.3", GitHubUpdates.Parse("v1.1.3"),
-            new ReleaseAsset("SsdMonitor-1.1.3-win-x64.zip", 7300000, new string('A', 64)));
+        var current = GitHubUpdates.Current;
+        var next = new Version(current.Major, current.Minor, current.Build + 1);
+        var release = new PublishedVersion($"v{next}", next,
+            new ReleaseAsset($"SsdMonitor-{next}-win-x64.zip", 7300000, new string('A', 64)));
         main.ShowAvailableUpdate(release, previewSingleFile: true);
         RenderWindow(main, "update", 984, 718);
         Check(((TextBlock)main.FindName("SettingsLabel")).Visibility == Visibility.Visible, "宽窗口操作栏未恢复");
