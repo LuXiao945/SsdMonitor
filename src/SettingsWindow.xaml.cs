@@ -14,6 +14,7 @@ public partial class SettingsWindow : Window
     public SettingsWindow(AppSettings settings, List<DiskInfo> allDisks)
     {
         InitializeComponent();
+        WindowChromeHelper.ApplyDarkTitleBar(this);
 
         // 罗列所有 SSD
         var ssds = allDisks.Where(d => d.IsSsd).ToList();
@@ -55,12 +56,12 @@ public partial class SettingsWindow : Window
 
     private void BtnUninstallBand_Click(object sender, RoutedEventArgs e)
     {
-        if (MessageBox.Show("卸载旧版「SSD 温度」工具栏？托盘数字和硬盘选择会保留。",
-            "旧版组件", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        if (!ThemedDialog.Confirm("卸载旧版「SSD 温度」工具栏？托盘数字和硬盘选择会保留。",
+            "旧版组件", this, confirmText: "卸载")) return;
         TrayDeskBand.Hide();
         if (!BandRegistrar.EnsureUnregistered())
         {
-            MessageBox.Show("未能卸载旧版工具栏。托盘温度仍可正常使用。", "设置");
+            ThemedDialog.ShowWarning("未能卸载旧版工具栏。托盘温度仍可正常使用。", "设置", this);
             return;
         }
         TrayDeskBand.RegistrationChanged();
@@ -129,33 +130,33 @@ public partial class SettingsWindow : Window
         var selected = _items.Where(i => i.Selected).Select(i => i.Disk.Serial).ToList();
         if (_items.Count > 0 && selected.Count == 0)
         {
-            MessageBox.Show("请至少选择一块需要记录的硬盘。", "设置", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ThemedDialog.ShowWarning("请至少选择一块需要记录的硬盘。", "设置", this);
             return;
         }
 
         if (!double.TryParse(TxtInterval.Text.Trim(), out double interval) || interval <= 0)
         {
-            MessageBox.Show("记录间隔请输入大于 0 的数字。", "设置", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ThemedDialog.ShowWarning("记录间隔请输入大于 0 的数字。", "设置", this);
             return;
         }
         string unit = CmbUnit.SelectedIndex == 0 ? "秒" : "分钟";
         double seconds = unit == "秒" ? interval : interval * 60;
         if (seconds < 5)
         {
-            MessageBox.Show("记录间隔最小为 5 秒。", "设置", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ThemedDialog.ShowWarning("记录间隔最小为 5 秒。", "设置", this);
             return;
         }
 
         if (!double.TryParse(TxtMinimum.Text.Trim(), out double minimum) ||
             !double.IsFinite(minimum) || minimum < 0 || minimum > 1e9)
         {
-            MessageBox.Show("最低写入量请输入 0 至 1,000,000,000 之间的数字，单位为 MB。", "设置");
+            ThemedDialog.ShowWarning("最低写入量请输入 0 至 1,000,000,000 之间的数字，单位为 MB。", "设置", this);
             return;
         }
         string dataPath = TxtDataPath.Text.Trim();
         if (string.IsNullOrEmpty(dataPath))
         {
-            MessageBox.Show("请填写文件存储路径。", "设置", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ThemedDialog.ShowWarning("请填写文件存储路径。", "设置", this);
             return;
         }
         try
@@ -164,7 +165,7 @@ public partial class SettingsWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show("无法使用该存储路径: " + ex.Message, "设置", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ThemedDialog.ShowWarning("无法使用该存储路径: " + ex.Message, "设置", this);
             return;
         }
 
@@ -175,13 +176,13 @@ public partial class SettingsWindow : Window
         }
         catch
         {
-            MessageBox.Show("背景颜色格式无效，请使用 #AARRGGBB 格式。", "设置", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ThemedDialog.ShowWarning("背景颜色格式无效，请使用 #AARRGGBB 格式。", "设置", this);
             return;
         }
         string bgImage = TxtImagePath.Text.Trim();
         if (RbImage.IsChecked == true && !string.IsNullOrEmpty(bgImage) && !File.Exists(bgImage))
         {
-            MessageBox.Show("背景图片文件不存在。", "设置", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ThemedDialog.ShowWarning("背景图片文件不存在。", "设置", this);
             return;
         }
 

@@ -1,8 +1,8 @@
 <Window x:Class="SsdMonitor.SmartWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="SMART 硬盘信息" Width="776" Height="754" MinWidth="634" MinHeight="420"
-        Background="#0C121E" Foreground="#EAF0FA" FontFamily="Microsoft YaHei UI" FontSize="13"
+        Title="SMART 硬盘信息" Width="788" Height="760" MinWidth="634" MinHeight="420"
+        Background="#122740" Foreground="#F4F9FF" FontFamily="Microsoft YaHei UI" FontSize="13"
         WindowStartupLocation="CenterOwner" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
     <Window.Resources>
         <ResourceDictionary>
@@ -11,98 +11,156 @@
             </ResourceDictionary.MergedDictionaries>
             <Style x:Key="CellText" TargetType="TextBlock">
                 <Setter Property="VerticalAlignment" Value="Center"/>
-                <Setter Property="Margin" Value="10,6"/>
+                <Setter Property="Margin" Value="12,6"/>
                 <Setter Property="TextWrapping" Value="Wrap"/>
             </Style>
             <Style x:Key="Number" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
                 <Setter Property="TextAlignment" Value="Right"/>
+                <Setter Property="FontFamily" Value="{StaticResource NumFont}"/>
+                <Setter Property="Typography.NumeralAlignment" Value="Tabular"/>
             </Style>
             <Style TargetType="DataGridColumnHeader">
-                <Setter Property="Background" Value="#1D2D43"/>
-                <Setter Property="Foreground" Value="#AFC2DB"/>
-                <Setter Property="Padding" Value="10,9"/>
+                <Setter Property="Background" Value="#14E8F5FF"/>
+                <Setter Property="Foreground" Value="{StaticResource InkSecondary}"/>
+                <Setter Property="FontSize" Value="11.5"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+                <Setter Property="Padding" Value="12,10"/>
                 <Setter Property="HorizontalContentAlignment" Value="Right"/>
-                <Setter Property="BorderThickness" Value="0"/>
-            </Style>
-            <Style TargetType="DataGridCell">
-                <Setter Property="BorderThickness" Value="0"/>
-                <Setter Property="Foreground" Value="{StaticResource Ink}"/>
-                <Setter Property="Background" Value="Transparent"/>
-            </Style>
-            <Style TargetType="DataGridRow">
-                <Setter Property="MinHeight" Value="32"/>
-                <Style.Triggers>
-                    <Trigger Property="IsSelected" Value="True">
-                        <Setter Property="Background" Value="#284463"/>
-                    </Trigger>
-                </Style.Triggers>
+                <Setter Property="BorderBrush" Value="#2CD4ECFF"/>
+                <Setter Property="BorderThickness" Value="0,0,0,1"/>
             </Style>
         </ResourceDictionary>
     </Window.Resources>
-    <Grid Margin="19,16">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition/>
-            <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
-        <DockPanel>
-            <Button x:Name="Reload" DockPanel.Dock="Right" Content="刷新" Style="{StaticResource Primary}"
-                    Padding="21,7" VerticalAlignment="Center" Margin="15,0,0,0" Click="Reload_Click"/>
-            <StackPanel>
-                <TextBlock x:Name="Model" Style="{StaticResource Heading}" FontSize="19" TextTrimming="CharacterEllipsis"/>
-                <TextBlock x:Name="Identity" Style="{StaticResource Caption}" Margin="0,5,0,0" TextWrapping="Wrap"/>
-            </StackPanel>
-        </DockPanel>
-        <Border Grid.Row="1" Style="{StaticResource SurfacePanel}" Margin="0,15,0,12" Padding="13,10">
-            <DockPanel>
-                <TextBlock DockPanel.Dock="Right" x:Name="Stamp" Style="{StaticResource Caption}" Margin="12,0,0,0"/>
-                <TextBlock x:Name="Temperature" FontFamily="Segoe UI Semibold" FontSize="20" Foreground="#FFAE70" VerticalAlignment="Center"/>
-                <Rectangle Fill="{StaticResource Edge}" Width="1" Margin="16,2"/>
-                <TextBlock x:Name="Status" VerticalAlignment="Center" TextWrapping="Wrap"/>
-            </DockPanel>
-        </Border>
-        <DataGrid Grid.Row="2" x:Name="Table" IsReadOnly="True" AutoGenerateColumns="False" HeadersVisibility="Column"
-                  RowBackground="#141D2C" AlternatingRowBackground="#182335" Background="#141D2C"
-                  BorderBrush="{StaticResource Edge}" BorderThickness="1" GridLinesVisibility="None"
-                  CanUserAddRows="False" CanUserResizeRows="False" CanUserReorderColumns="False"
-                  CanUserSortColumns="False" CanUserResizeColumns="False" SelectionMode="Single"
-                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <DataGrid.Columns>
-                <DataGridTextColumn x:Name="Id" Header="ID" Width="47" Binding="{Binding Id}">
-                    <DataGridTextColumn.ElementStyle>
-                        <Style TargetType="TextBlock" BasedOn="{StaticResource Number}">
-                            <Setter Property="ToolTip" Value="{Binding IdTip}"/>
-                        </Style>
-                    </DataGridTextColumn.ElementStyle>
-                </DataGridTextColumn>
-                <DataGridTextColumn Header="属性名称" Width="*" Binding="{Binding Name}" ElementStyle="{StaticResource CellText}">
-                    <DataGridTextColumn.HeaderStyle>
-                        <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
-                            <Setter Property="HorizontalContentAlignment" Value="Left"/>
-                        </Style>
-                    </DataGridTextColumn.HeaderStyle>
-                </DataGridTextColumn>
-                <DataGridTextColumn x:Name="Value" Header="当前值" Width="76" Binding="{Binding Value}" ElementStyle="{StaticResource Number}"/>
-                <DataGridTextColumn x:Name="Worst" Header="最差值" Width="76" Binding="{Binding Worst}" ElementStyle="{StaticResource Number}"/>
-                <DataGridTextColumn x:Name="Threshold" Header="阈值" Width="64" Binding="{Binding Threshold}" ElementStyle="{StaticResource Number}"/>
-                <DataGridTextColumn x:Name="Raw" Header="原始值（十六进制）" Width="157" Binding="{Binding Raw}">
-                    <DataGridTextColumn.ElementStyle>
-                        <Style TargetType="TextBlock" BasedOn="{StaticResource Number}">
-                            <Setter Property="FontFamily" Value="Consolas"/>
-                            <Setter Property="Foreground" Value="#91C8FF"/>
-                            <Setter Property="ToolTip" Value="{Binding RawTip}"/>
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding InspectSectorCount}" Value="True">
-                                    <Setter Property="Foreground" Value="#FFC476"/>
-                                    <Setter Property="FontWeight" Value="Bold"/>
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </DataGridTextColumn.ElementStyle>
-                </DataGridTextColumn>
-            </DataGrid.Columns>
-        </DataGrid>
-        <TextBlock Grid.Row="3" x:Name="Note" Margin="0,12,0,0" TextWrapping="Wrap" Style="{StaticResource Caption}"/>
+
+    <Grid Background="{StaticResource AeroBackdrop}">
+        <Grid IsHitTestVisible="False">
+            <Rectangle Fill="{StaticResource AeroGlowTopLeft}"/>
+            <Rectangle Fill="{StaticResource AeroGlowTopRight}"/>
+            <Rectangle Fill="{StaticResource AeroGlowBottom}"/>
+        </Grid>
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- 顶部磨砂标题栏 -->
+            <Border Background="{StaticResource GlassChrome}" BorderBrush="{StaticResource Edge}" BorderThickness="0,0,0,1"
+                    Padding="20,14">
+                <DockPanel>
+                    <Button x:Name="Reload" DockPanel.Dock="Right" Style="{StaticResource Primary}"
+                            Height="32" Padding="15,0" VerticalAlignment="Center" Margin="16,0,0,0" Click="Reload_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource Glyph}" Stroke="#FFFFFF" Width="13" Height="13"
+                                  StrokeThickness="1.7" Data="M13 6 A5.5 5.5 0 1 0 12.2 10.5 M13 2 V6 H9"/>
+                            <TextBlock Text="刷新"/>
+                        </StackPanel>
+                    </Button>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border Background="{StaticResource GlassPrimaryBg}" BorderBrush="#A6E6FFFF"
+                                BorderThickness="1" CornerRadius="10" Width="36" Height="36" Margin="0,0,13,0">
+                            <Path Style="{StaticResource Glyph}" Stroke="#FFFFFF" Width="18" Height="18" Margin="0"
+                                  Data="M8 1.5 L14 4 V8.5 C14 11.8 11.4 13.9 8 15 C4.6 13.9 2 11.8 2 8.5 V4 Z M5.5 8 L7.2 9.8 L10.8 6.2"/>
+                        </Border>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock x:Name="Model" FontSize="16.5" FontWeight="SemiBold" Foreground="{StaticResource Ink}"
+                                       TextTrimming="CharacterEllipsis"/>
+                            <TextBlock x:Name="Identity" Style="{StaticResource MonoText}" FontSize="11.5"
+                                       Foreground="{StaticResource Muted}" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- 温度与健康状态条 -->
+            <Border Grid.Row="1" Style="{StaticResource SurfacePanel}" Margin="20,14,20,12" Padding="16,11">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Right" x:Name="Stamp" Style="{StaticResource MonoText}"
+                               FontSize="11.5" Foreground="{StaticResource Subtle}" Margin="12,0,0,0"/>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <StackPanel Margin="0,0,18,0">
+                            <TextBlock Text="当前温度" Style="{StaticResource Eyebrow}" FontSize="10.5"/>
+                            <TextBlock x:Name="Temperature" Style="{StaticResource NumericValue}" FontSize="22"
+                                       Foreground="{StaticResource TempDisk}"/>
+                        </StackPanel>
+                        <Rectangle Fill="{StaticResource EdgeSubtle}" Width="1" Height="32" Margin="0,0,18,0"/>
+                        <Border x:Name="StatusBadge" Background="{StaticResource SurfaceElevated}" BorderBrush="{StaticResource GlassBorderSoft}"
+                                BorderThickness="1" CornerRadius="14" Padding="11,4" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse x:Name="StatusDot" Width="6.5" Height="6.5" Fill="{StaticResource Muted}" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="Status" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- SMART 磨砂属性表 -->
+            <Border Grid.Row="2" Style="{StaticResource SurfacePanel}" Padding="6,4" Margin="20,0,20,0">
+                <Grid>
+                    <DataGrid x:Name="Table" IsReadOnly="True" AutoGenerateColumns="False" HeadersVisibility="Column"
+                              RowBackground="#06FFFFFF" AlternatingRowBackground="#10D8EEFF" Background="Transparent"
+                              BorderThickness="0" GridLinesVisibility="None"
+                              CanUserAddRows="False" CanUserResizeRows="False" CanUserReorderColumns="False"
+                              CanUserSortColumns="False" CanUserResizeColumns="False" SelectionMode="Single"
+                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn x:Name="Id" Header="ID" Width="54" Binding="{Binding Id}">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Number}">
+                                        <Setter Property="FontFamily" Value="{StaticResource MonoFont}"/>
+                                        <Setter Property="FontSize" Value="12"/>
+                                        <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+                                        <Setter Property="ToolTip" Value="{Binding IdTip}"/>
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="属性名称" Width="*" Binding="{Binding Name}" ElementStyle="{StaticResource CellText}">
+                                <DataGridTextColumn.HeaderStyle>
+                                    <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+                                        <Setter Property="HorizontalContentAlignment" Value="Left"/>
+                                    </Style>
+                                </DataGridTextColumn.HeaderStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn x:Name="Value" Header="当前值" Width="82" Binding="{Binding Value}" ElementStyle="{StaticResource Number}"/>
+                            <DataGridTextColumn x:Name="Worst" Header="最差值" Width="82" Binding="{Binding Worst}" ElementStyle="{StaticResource Number}"/>
+                            <DataGridTextColumn x:Name="Threshold" Header="阈值" Width="70" Binding="{Binding Threshold}" ElementStyle="{StaticResource Number}"/>
+                            <DataGridTextColumn x:Name="Raw" Header="原始值（十六进制）" Width="168" Binding="{Binding Raw}">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Number}">
+                                        <Setter Property="FontFamily" Value="{StaticResource MonoFont}"/>
+                                        <Setter Property="FontSize" Value="12"/>
+                                        <Setter Property="Foreground" Value="#A2D6FF"/>
+                                        <Setter Property="ToolTip" Value="{Binding RawTip}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding InspectSectorCount}" Value="True">
+                                                <Setter Property="Foreground" Value="#FFD27A"/>
+                                                <Setter Property="FontWeight" Value="SemiBold"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <!-- 无数据/读取失败占位 -->
+                    <StackPanel x:Name="EmptyState" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                Visibility="Collapsed" IsHitTestVisible="False">
+                        <Path Style="{StaticResource Glyph}" Stroke="{StaticResource Muted}" Width="28" Height="28" Margin="0,0,0,10"
+                              Data="M14 2 L26 24 H2 Z M14 9 V15 M14 19 V19.01"/>
+                        <TextBlock Text="暂无可显示的 SMART 属性" FontWeight="SemiBold" FontSize="13.5"
+                                   Foreground="{StaticResource Ink}" HorizontalAlignment="Center"/>
+                        <TextBlock Text="请检查硬盘状态或点击右上角「刷新」重试" Style="{StaticResource Caption}"
+                                   Margin="0,5,0,0" HorizontalAlignment="Center"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <TextBlock Grid.Row="3" x:Name="Note" Margin="20,10,20,14" TextWrapping="Wrap" Style="{StaticResource Eyebrow}"/>
+        </Grid>
     </Grid>
 </Window>

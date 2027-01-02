@@ -13,8 +13,8 @@ public partial class IoWindow : Window
 {
     private readonly List<DiskInfo> _disks;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMinutes(1) };
-    private readonly string[] _colors = ["#69B3FF","#54DEC5","#FFB566","#B49CFF","#FF859A","#62D3F5",
-        "#D7CB70","#E29CF0","#97DE92","#7294ED","#74839A"];
+    private readonly string[] _colors = ["#73C6FF","#68EAE0","#FFC37B","#C0B0FF","#FF98AE","#7DD3FC",
+        "#FCE28D","#F0ABFC","#6EEBA8","#A5B4FC","#B0C4D8"];
     private DateTime _start, _end;
     private int _generation, _selection;
     private List<IoRow> _rows = [];
@@ -23,17 +23,19 @@ public partial class IoWindow : Window
     private string Disk => Drives.SelectedIndex > 0 ? IoStore.Id(_disks[Drives.SelectedIndex - 1]) : null;
     private long Amount(IoRow r) => _read ? r.Read : r.Write;
     private sealed record Rank(string Name, long Write, long Read, long Writes, long Reads, double Share,
-        long CachedWrite, string[] Cells, Brush Brush)
+        double ShareBarWidth, long CachedWrite, string[] Cells, Brush Brush)
     {
         public double WriteMb => Write / 1e6;
         public double ReadMb => Read / 1e6;
         public double CachedMb => CachedWrite / 1e6;
+        public string ShareText => Share.ToString("P1");
     }
     private List<Rank> _ranks = [];
 
     public IoWindow(DiskInfo disk, List<DiskInfo> disks)
     {
         InitializeComponent();
+        WindowChromeHelper.ApplyDarkTitleBar(this);
         _disks = disks.OrderBy(d => d.DriveIndex).ToList();
         Drives.Items.Add("全部硬盘对比");
         foreach (var d in _disks) Drives.Items.Add(IoStore.Label(d));
@@ -95,8 +97,11 @@ public partial class IoWindow : Window
             _rows = rows;
             Render();
             Export.IsEnabled = true;
-            Hint.Foreground = lost > 0 ? Brushes.LightSalmon : (Brush)FindResource("Muted");
-            string info = lost == 0 ? "" : $"丢失 {lost:N0} 个事件，数据不完整   ·   ";
+            Hint.Foreground = lost > 0 ? (Brush)FindResource("Warning") : (Brush)FindResource("Muted");
+            HintBar.Background = lost > 0 ? (Brush)FindResource("WarningSoft") : Brushes.Transparent;
+            HintBar.BorderBrush = lost > 0 ? (Brush)new BrushConverter().ConvertFromString("#72FCD276") : Brushes.Transparent;
+            HintBar.BorderThickness = new Thickness(lost > 0 ? 1 : 0);
+            string info = lost == 0 ? "" : $"⚠ 丢失 {lost:N0} 个事件，数据可能不完整   ·   ";
             Hint.Text = info + IoService.Status + "   ·   " + (layer == IoLayer.Disk
                 ? "复制和回写按来源估算，回写已计入写入量。无法追溯的保留在 System。"
                 : "按应用统计文件请求。跨盘复制时，源盘统计读取，目标盘统计写入。") +
@@ -128,45 +133,69 @@ public partial class IoWindow : Window
         var disks = _disks.Select(d => (Id: IoStore.Id(d), Title: $"磁盘 {d.DriveIndex}", Model: d.Model))
             .Concat(_rows.Where(r => !_disks.Any(d => IoStore.Id(d) == r.Disk)).Select(r => (r.Disk, r.Model, r.Model)))
             .DistinctBy(d => d.Item1).ToList();
-        _ranks = _rows.GroupBy(r => r.Name, StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Sum(Amount))
-            .ThenBy(g => g.Key).Select((g, i) =>
+        var grouped = _rows.GroupBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(g => g.Sum(Amount)).ThenBy(g => g.Key).ToList();
+        double maxShare = grouped.Count > 0 && total > 0 ? (double)grouped[0].Sum(Amount) / total : 0;
+        _ranks = grouped.Select((g, i) =>
             {
                 var cells = cross ? disks.Select(d => g.Where(r => r.Disk == d.Item1).Sum(Amount))
                     .Select(v => v == 0 ? "—" : (v / 1e6).ToString("N2")).ToArray() : [];
+                double share = total == 0 ? 0 : (double)g.Sum(Amount) / total;
+                double barWidth = maxShare <= 0 ? 0 : Math.Max(2, 36 * share / maxShare);
                 return new Rank(g.Key, g.Sum(r => r.Write), g.Sum(r => r.Read), g.Sum(r => r.Writes), g.Sum(r => r.Reads),
-                    total == 0 ? 0 : (double)g.Sum(Amount) / total, g.Sum(r => r.CachedWrite), cells,
+                    share, barWidth, g.Sum(r => r.CachedWrite), cells,
                     (Brush)new BrushConverter().ConvertFromString(_colors[Math.Min(i, 10)]));
             }).ToList();
         Names.Text = $"{_ranks.Count:N0} 个进程";
         GridRows.ItemsSource = null;
         GridRows.FrozenColumnCount = 0;
         GridRows.Columns.Clear();
-        void Column(string header, string field, int width, string format = null, string tip = null)
+        var rightHeader = (Style)FindResource("RightHeader");
+        var leftHeader = (Style)FindResource("LeftHeader");
+        var numStyle = (Style)FindResource("NumField");
+        void NumColumn(string header, string field, int width, string format = null, string tip = null)
         {
             var binding = new Binding(field) { Mode = BindingMode.OneWay, StringFormat = format };
-            GridRows.Columns.Add(new DataGridTextColumn { Header = tip == null ? header : new TextBlock { Text = header, ToolTip = tip },
-                Binding = binding, Width = width == 0 ? new DataGridLength(1,DataGridLengthUnitType.Star) : new DataGridLength(width),
-                MinWidth = width == 0 ? 144 : 50, ElementStyle = (Style)FindResource("Field") });
+            GridRows.Columns.Add(new DataGridTextColumn
+            {
+                Header = tip == null ? header : new TextBlock { Text = header, ToolTip = tip },
+                HeaderStyle = rightHeader,
+                Binding = binding,
+                Width = new DataGridLength(width),
+                MinWidth = 56,
+                ElementStyle = numStyle
+            });
         }
-        Column("进程","Name",0);
-        var style = new Style(typeof(TextBlock), (Style)FindResource("Field"));
-        style.Setters.Add(new Setter(TextBlock.ForegroundProperty, new Binding("Brush")));
-        ((DataGridTextColumn)GridRows.Columns[0]).ElementStyle = style;
+        GridRows.Columns.Add(new DataGridTemplateColumn
+        {
+            Header = "进程",
+            HeaderStyle = leftHeader,
+            CellTemplate = (DataTemplate)FindResource("ProcessCell"),
+            Width = new DataGridLength(1, DataGridLengthUnitType.Star),
+            MinWidth = 152,
+        });
         if (cross)
         {
-            foreach (var (d, i) in disks.Select((d, i) => (d, i))) Column(d.Item2, $"Cells[{i}]", 100, tip: d.Item3);
-            Column("合计", _read ? "ReadMb" : "WriteMb", 108, "{0:N2}");
+            foreach (var (d, i) in disks.Select((d, i) => (d, i))) NumColumn(d.Item2, $"Cells[{i}]", 104, tip: d.Item3);
+            NumColumn("合计", _read ? "ReadMb" : "WriteMb", 110, "{0:N2}");
         }
         else
         {
-            Column("写入 MB","WriteMb",103,"{0:N2}");
+            NumColumn("写入 MB", "WriteMb", 104, "{0:N2}");
             if (Layer == IoLayer.Disk)
-                Column("其中回写 MB","CachedMb",106,"{0:N2}","根据应用写入范围与系统回写事件匹配估算，已计入写入量。");
-            Column("读取 MB","ReadMb",103,"{0:N2}");
-            Column("写入次数","Writes",92,"{0:N0}");
-            Column("读取次数","Reads",92,"{0:N0}");
+                NumColumn("其中回写 MB", "CachedMb", 108, "{0:N2}", "根据应用写入范围与系统回写事件匹配估算，已计入写入量。");
+            NumColumn("读取 MB", "ReadMb", 104, "{0:N2}");
+            NumColumn("写入次数", "Writes", 90, "{0:N0}");
+            NumColumn("读取次数", "Reads", 90, "{0:N0}");
         }
-        Column("占比","Share",78,"{0:P1}");
+        GridRows.Columns.Add(new DataGridTemplateColumn
+        {
+            Header = "占比",
+            HeaderStyle = rightHeader,
+            CellTemplate = (DataTemplate)FindResource("ShareCell"),
+            Width = new DataGridLength(110),
+            MinWidth = 104,
+        });
         GridRows.FrozenColumnCount = 1;
         GridRows.ItemsSource = _ranks;
         Empty.Visibility = _ranks.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -180,27 +209,34 @@ public partial class IoWindow : Window
     private void DrawPie()
     {
         Ring.Children.Clear();
-        var center = new Point(101,101);
+        var center = new Point(102, 102);
         double angle = -Math.PI / 2;
+        const double radius = 84;
+        const double gapRad = 0.022;
+        int activeCount = _ranks.Take(11).Count(r => r.Share > 0);
         for (int i = 0; i <= 10; i++)
         {
             var row = _ranks.ElementAtOrDefault(i);
             if (row == null || row.Share <= 0) break;
             double share = i < 10 ? row.Share : _ranks.Skip(10).Sum(r => r.Share);
-            double sweep = Math.Min(share * Math.Tau, Math.Tau - 0.00001);
-            Point At(double a) => new(center.X + 82 * Math.Cos(a), center.Y + 82 * Math.Sin(a));
-            var figure = new PathFigure { StartPoint = At(angle) };
-            figure.Segments.Add(new ArcSegment(At(angle + sweep), new Size(82,82), 0, sweep > Math.PI, SweepDirection.Clockwise, true));
+            double fullSweep = share * Math.Tau;
+            double trim = activeCount > 1 ? Math.Min(gapRad, fullSweep * 0.25) : 0;
+            double sweep = Math.Min(fullSweep - trim, Math.Tau - 0.00001);
+            if (sweep <= 0.0005) { angle += fullSweep; continue; }
+            double start = angle + trim * 0.5;
+            Point At(double a) => new(center.X + radius * Math.Cos(a), center.Y + radius * Math.Sin(a));
+            var figure = new PathFigure { StartPoint = At(start) };
+            figure.Segments.Add(new ArcSegment(At(start + sweep), new Size(radius, radius), 0, sweep > Math.PI, SweepDirection.Clockwise, true));
             bool other = i == 10;
             var arc = new System.Windows.Shapes.Path
             {
-                Data = new PathGeometry([figure]), Stroke = row.Brush, StrokeThickness = 31,
+                Data = new PathGeometry([figure]), Stroke = row.Brush, StrokeThickness = 25,
                 Cursor = System.Windows.Input.Cursors.Hand,
                 ToolTip = $"{(other ? "其他进程" : row.Name)}   {share:P2}" + (other ? " · 转到第 11 名" : "")
             };
-            arc.MouseLeftButtonDown += (_,_) => { GridRows.SelectedItem = row; GridRows.ScrollIntoView(row); };
+            arc.MouseLeftButtonDown += (_, _) => { GridRows.SelectedItem = row; GridRows.ScrollIntoView(row); };
             Ring.Children.Add(arc);
-            angle += sweep;
+            angle += fullSweep;
         }
     }
 
@@ -232,10 +268,13 @@ public partial class IoWindow : Window
                 : _rows.Where(r => r.Name.Equals(row.Name, StringComparison.OrdinalIgnoreCase)).ToList();
             if (turn != _selection) return;
             var points = series.GroupBy(r => r.Time).OrderBy(g => g.Key).ToList();
-            var ink = OxyColor.Parse("#AFC2DB");
-            var model = new PlotModel { PlotAreaBorderThickness = new OxyThickness(0), TextColor = ink };
+            var ink = OxyColor.Parse("#A3BDD6");
+            var model = new PlotModel { PlotAreaBorderThickness = new OxyThickness(0), TextColor = ink,
+                DefaultFont = "Segoe UI", DefaultFontSize = 11, PlotMargins = new OxyThickness(48, 8, 14, 24) };
             var horizontal = new DateTimeAxis { Position = AxisPosition.Bottom, StringFormat = minute ? "HH:mm" : "MM-dd",
-                TextColor = ink, TicklineColor = ink, MinimumMajorStep = minute ? 1d/1440 : 1 };
+                TextColor = ink, TickStyle = TickStyle.None, AxisTickToLabelDistance = 6,
+                MajorGridlineStyle = LineStyle.Solid, MajorGridlineColor = OxyColor.FromArgb(24, 212, 236, 255),
+                MinimumMajorStep = minute ? 1d/1440 : 1 };
             if (!minute || points.Count < 2)
             {
                 horizontal.Minimum = DateTimeAxis.ToDouble(from) - (minute ? 0 : .5);
@@ -243,13 +282,19 @@ public partial class IoWindow : Window
                 if (!minute && (end - from).TotalDays <= 14) horizontal.MajorStep = 1;
             }
             model.Axes.Add(horizontal);
-            model.Axes.Add(new LinearAxis { Position = AxisPosition.Left, Minimum = 0, TextColor = ink, TicklineColor = ink,
-                MajorGridlineStyle = LineStyle.Solid, MajorGridlineColor = OxyColor.Parse("#28364C") });
+            model.Axes.Add(new LinearAxis { Position = AxisPosition.Left, Minimum = 0, TextColor = ink,
+                TickStyle = TickStyle.None, AxisTickToLabelDistance = 8, MaximumPadding = 0.14,
+                MajorGridlineStyle = LineStyle.Solid, MajorGridlineColor = OxyColor.FromArgb(28, 212, 236, 255) });
             foreach (bool reading in new[] { false, true })
             {
-                var line = new LineSeries { Title = reading ? "读取" : "写入", Color = OxyColor.Parse(reading ? "#54DEC5" : "#79B8FF"),
-                    StrokeThickness = 1.8, MarkerType = MarkerType.Circle, MarkerSize = points.Count > 160 ? 1.1 : 2.6,
-                    TrackerFormatString = "{0}  {2:yyyy-MM-dd HH:mm}  {4:0.###} MB" };
+                var line = new LineSeries { Title = reading ? "读取" : "写入",
+                    Color = OxyColor.Parse(reading ? "#68EAE0" : "#73C6FF"),
+                    StrokeThickness = 2.0, LineJoin = LineJoin.Round,
+                    MarkerType = points.Count > 64 ? MarkerType.None : MarkerType.Circle,
+                    MarkerSize = points.Count > 32 ? 2.0 : 2.8,
+                    MarkerFill = OxyColor.Parse(reading ? "#68EAE0" : "#73C6FF"),
+                    MarkerStroke = OxyColor.FromArgb(200, 26, 52, 80), MarkerStrokeThickness = 0.8,
+                    TrackerFormatString = "{0}  {2:yyyy-MM-dd HH:mm}\n{4:0.###} MB" };
                 DateTime? previous = null;
                 foreach (var g in points)
                 {

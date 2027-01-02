@@ -32,6 +32,7 @@ public partial class MainWindow : Window
     internal MainWindow(bool preview)
     {
         InitializeComponent();
+        WindowChromeHelper.ApplyDarkTitleBar(this);
         CheckUpdates.ToolTip = $"当前版本 v{GitHubUpdates.Format(GitHubUpdates.Current)} · 检查 GitHub 正式版";
         if (preview)
         {
@@ -93,18 +94,29 @@ public partial class MainWindow : Window
                     Stretch = Stretch.UniformToFill,
                     Opacity = 1.0,
                 };
+                AeroGlowLayer.Visibility = Visibility.Collapsed;
                 return;
             }
             catch { }
+        }
+        // 默认配色自动启用 Win7 Aero 磨砂玻璃环境光背景
+        string raw = (s.BackgroundColor ?? "").Trim().ToUpperInvariant();
+        if (string.IsNullOrEmpty(raw) || raw is "#FF0C121E" or "#FF0B0E14" or "#FF102238" or "#FF122740")
+        {
+            RootGrid.Background = (Brush)FindResource("AeroBackdrop");
+            AeroGlowLayer.Visibility = Visibility.Visible;
+            return;
         }
         try
         {
             var color = (Color)ColorConverter.ConvertFromString(s.BackgroundColor);
             RootGrid.Background = new SolidColorBrush(color);
+            AeroGlowLayer.Visibility = Visibility.Collapsed;
         }
         catch
         {
-            RootGrid.Background = new SolidColorBrush(Color.FromRgb(0x0C, 0x12, 0x1E));
+            RootGrid.Background = (Brush)FindResource("AeroBackdrop");
+            AeroGlowLayer.Visibility = Visibility.Visible;
         }
     }
 
@@ -220,7 +232,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show("打开数据目录失败: " + ex.Message, "SSD 硬盘监测", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ThemedDialog.ShowWarning("打开数据目录失败: " + ex.Message, "SSD 硬盘监测", this);
         }
     }
 
@@ -333,9 +345,9 @@ public partial class MainWindow : Window
                     TypeBadge = disk.TypeText,
                     SerialText = "SN  " + disk.Serial,
                     StatusBadge = last == null ? "等待记录" : (last.Ok ? "正常" : "读取失败"),
-                    StatusBrush = last == null ? new SolidColorBrush(Color.FromRgb(0xCC, 0xCC, 0xCC))
-                        : (last.Ok ? new SolidColorBrush(Color.FromRgb(0x7C, 0xE8, 0xA4))
-                                   : new SolidColorBrush(Color.FromRgb(0xFF, 0x8A, 0x80))),
+                    StatusBrush = last == null ? new SolidColorBrush(Color.FromRgb(0xB4, 0xCC, 0xE2))
+                        : (last.Ok ? new SolidColorBrush(Color.FromRgb(0x6E, 0xEB, 0xA8))
+                                   : new SolidColorBrush(Color.FromRgb(0xFF, 0x96, 0x96))),
                     CurrTemp = Temperature(last?.TempC),
                     TotalWrite = last?.WriteBytes == null ? "—" : (last.WriteBytes.Value / 1e9).ToString("N2"),
                     TotalRead = last?.ReadBytes == null ? "—" : (last.ReadBytes.Value / 1e9).ToString("N2"),
@@ -387,6 +399,14 @@ public partial class MainWindow : Window
     // ---------- 日志 ----------
     private readonly Queue<string> _logQueue = new();
 
+    private void LogToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        bool open = LogToggleBtn.IsChecked == true;
+        LogDrawer.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        LogToggleLabel.Text = open ? "收起" : "展开";
+        LogChevron.Data = Geometry.Parse(open ? "M1 3 L5 7 L9 3" : "M1 7 L5 3 L9 7");
+    }
+
     private void OnLogPosted(string line)
     {
         Dispatcher.BeginInvoke(new Action(() =>
@@ -394,6 +414,7 @@ public partial class MainWindow : Window
             _logQueue.Enqueue(line);
             while (_logQueue.Count > 400) _logQueue.Dequeue();
             LogBox.Text = string.Join(Environment.NewLine, _logQueue);
+            LogPreview.Text = line;
             LogBox.ScrollToEnd();
         }));
     }
@@ -404,13 +425,20 @@ public class DiskCardVm
     public DiskInfo Disk { get; set; }
     public Visibility HistoryVisible => SnapshotText == null ? Visibility.Visible : Visibility.Collapsed;
     public Visibility SnapshotVisible => SnapshotText != null ? Visibility.Visible : Visibility.Collapsed;
+    public bool IsSnapshot => SnapshotText != null;
     public string SnapshotText { get; set; }
+    public Brush IconBg => IsSnapshot ? Brush("#2CD8EEFF") : Brush("#3A58B8FF");
+    public Brush IconBorder => IsSnapshot ? Brush("#44D4ECFF") : Brush("#6698D8FF");
+    public Brush IconStroke => IsSnapshot ? Brush("#C8DCEF") : Brush("#E6F6FF");
+    public Brush TypeBg => IsSnapshot ? Brush("#28D8EEFF") : Brush("#3058B8FF");
+    public Brush TypeFg => IsSnapshot ? Brush("#D2E2F2") : Brush("#BCE4FF");
+    private static Brush Brush(string hex) => (Brush)new BrushConverter().ConvertFromString(hex);
     internal static DiskCardVm ViewOnly(DiskInfo disk, SmartDetails snapshot) => new()
     {
         Disk = disk, Model = disk.Model, Serial = disk.Serial,
         TypeBadge = snapshot?.TypeFor(disk) ?? disk.TypeText,
-        SerialText = $"磁盘 {disk.DriveIndex}   ·   {disk.Capacity}   ·   SN  {disk.Serial}",
-        StatusBadge = "SMART 只读", StatusBrush = Brushes.LightSteelBlue,
+        SerialText = $"磁盘 {disk.DriveIndex}  ·  {disk.Capacity}  ·  SN {disk.Serial}",
+        StatusBadge = "SMART 只读", StatusBrush = Brush("#C2D6EA"),
         CurrTemp = snapshot?.Temp is int c ? $"{c} °C" : "—",
         SnapshotText = snapshot == null ? "读取中" : snapshot.Rows.Count == 0 ? "暂无数据" : snapshot.Time.ToString("HH:mm:ss")
     };

@@ -1,246 +1,223 @@
 <Window x:Class="SsdMonitor.SettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="监测设置" Height="740" Width="660" MinHeight="510" MinWidth="550"
+        Title="监测设置" Height="748" Width="672" MinHeight="500" MinWidth="548"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
-        FontFamily="Microsoft YaHei UI" FontSize="13" Background="#0C121E" Foreground="#EAF0FA" UseLayoutRounding="True">
+        FontFamily="Microsoft YaHei UI" FontSize="13" Background="#122740" Foreground="#F4F9FF"
+        UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/SsdMonitor;component/MonitorStyles.xaml"/>
             </ResourceDictionary.MergedDictionaries>
-            <Style TargetType="TextBox">
-                <Setter Property="Background" Value="#0E1725"/>
-                <Setter Property="Foreground" Value="{StaticResource Ink}"/>
-                <Setter Property="CaretBrush" Value="{StaticResource Accent}"/>
-                <Setter Property="BorderBrush" Value="#32435B"/>
-                <Setter Property="BorderThickness" Value="1"/>
-                <Setter Property="Padding" Value="9,5"/>
-                <Setter Property="VerticalContentAlignment" Value="Center"/>
-                <Setter Property="Template">
-                    <Setter.Value>
-                        <ControlTemplate TargetType="TextBox">
-                            <Border CornerRadius="5" Background="{TemplateBinding Background}"
-                                    BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
-                                <ScrollViewer x:Name="PART_ContentHost"/>
-                            </Border>
-                        </ControlTemplate>
-                    </Setter.Value>
-                </Setter>
-                <Style.Triggers>
-                    <Trigger Property="IsKeyboardFocused" Value="True">
-                        <Setter Property="BorderBrush" Value="{StaticResource Accent}"/>
-                    </Trigger>
-                </Style.Triggers>
-            </Style>
 
-            <Style x:Key="Option" TargetType="ToggleButton">
-                <Setter Property="Cursor" Value="Hand"/>
-                <Setter Property="VerticalAlignment" Value="Center"/>
+            <Style x:Key="Swatch" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                <Setter Property="Height" Value="28"/>
+                <Setter Property="Width" Value="30"/>
+                <Setter Property="Padding" Value="0"/>
+                <Setter Property="BorderBrush" Value="#70D4ECFF"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="Margin" Value="0,0,7,0"/>
+                <Setter Property="Background" Value="{Binding Tag, RelativeSource={RelativeSource Self}}"/>
+                <Setter Property="ToolTip" Value="{Binding Tag, RelativeSource={RelativeSource Self}}"/>
                 <Setter Property="Template">
                     <Setter.Value>
-                        <ControlTemplate TargetType="ToggleButton">
-                            <DockPanel Background="Transparent">
-                                <Border x:Name="Box" Background="#0E1725" BorderBrush="#60748E" BorderThickness="1"
-                                        CornerRadius="4" Width="16" Height="16" VerticalAlignment="Center">
-                                    <Path x:Name="Tick" Data="M0 4 L3.5 7.5 L10 0" Visibility="Collapsed" StrokeThickness="2"
-                                          Stroke="#0B2B29" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                          StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                                </Border>
-                                <ContentPresenter Margin="8,0,0,0" VerticalAlignment="Center" RecognizesAccessKey="True"/>
-                            </DockPanel>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Chip" Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="7"/>
                             <ControlTemplate.Triggers>
-                                <Trigger Property="IsChecked" Value="True">
-                                    <Setter TargetName="Box" Property="Background" Value="{StaticResource Accent}"/>
-                                    <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Accent}"/>
-                                    <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
-                                </Trigger>
                                 <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Box" Property="BorderBrush" Value="White"/>
+                                    <Setter TargetName="Chip" Property="BorderBrush" Value="#FFFFFF"/>
+                                    <Setter TargetName="Chip" Property="BorderThickness" Value="1.5"/>
                                 </Trigger>
                                 <Trigger Property="IsKeyboardFocused" Value="True">
-                                    <Setter TargetName="Box" Property="BorderBrush" Value="White"/>
+                                    <Setter TargetName="Chip" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                                    <Setter TargetName="Chip" Property="BorderThickness" Value="2"/>
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
                     </Setter.Value>
                 </Setter>
             </Style>
-            <Style TargetType="CheckBox" BasedOn="{StaticResource Option}">
-                <Setter Property="Foreground" Value="{StaticResource Ink}"/>
-            </Style>
-            <Style TargetType="RadioButton" BasedOn="{StaticResource Option}">
-                <Setter Property="Foreground" Value="{StaticResource Ink}"/>
-            </Style>
-
-            <Style x:Key="Swatch" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-                <Setter Property="Height" Value="28"/>
-                <Setter Property="Width" Value="30"/>
-                <Setter Property="Padding" Value="0"/>
-                <Setter Property="BorderBrush" Value="#657996"/>
-                <Setter Property="Margin" Value="0,0,7,0"/>
-                <Setter Property="Background" Value="{Binding Tag, RelativeSource={RelativeSource Self}}"/>
-                <Setter Property="ToolTip" Value="{Binding Tag, RelativeSource={RelativeSource Self}}"/>
-            </Style>
         </ResourceDictionary>
     </Window.Resources>
-    <DockPanel>
-        <Border DockPanel.Dock="Bottom" Padding="18,12" Background="#101928" BorderBrush="{StaticResource Edge}" BorderThickness="0,1,0,0">
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                <Button Content="取消" Width="92" Click="BtnCancel_Click" Margin="0,0,10,0" IsCancel="True"/>
-                <Button Content="保存" Width="100" Style="{StaticResource Primary}" Click="BtnSave_Click" IsDefault="True"/>
-            </StackPanel>
-        </Border>
 
-        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Margin="16,16,16,4">
-                <Border Style="{StaticResource SurfacePanel}" Margin="0,0,0,12">
-                    <StackPanel>
-                        <DockPanel Margin="0,0,0,7">
-                            <Path Style="{StaticResource Glyph}" Stroke="{StaticResource Accent}" Data="M1 12 L5 3 H19 L23 12 V20 H1 Z M1 12 H23 M5 16 H7 M10 16 H12"/>
-                            <TextBlock Style="{StaticResource Heading}" Text="硬盘与托盘温度"/>
-                        </DockPanel>
-                        <ItemsControl x:Name="DiskList" HorizontalContentAlignment="Stretch">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border BorderBrush="{StaticResource Edge}" BorderThickness="0,0,0,1" Padding="0,7">
-                                        <DockPanel>
-                                            <CheckBox DockPanel.Dock="Right" IsChecked="{Binding ShowInTaskbar}" Margin="12,0,0,0"
-                                                      Content="托盘显示温度" FontSize="12" Foreground="#B3D6FB"
-                                                      ToolTip="每块硬盘显示一个温度数字。悬停查看盘符和型号，右键打开菜单。"/>
-                                            <CheckBox IsChecked="{Binding Selected}" ToolTip="{Binding Text}">
-                                                <StackPanel>
-                                                    <TextBlock Text="{Binding Disk.Model}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                                    <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"><Run Text="{Binding Disk.TypeText, Mode=OneWay}"/><Run Text="    ·    SN  "/><Run Text="{Binding Disk.Serial}"/></TextBlock>
-                                                </StackPanel>
-                                            </CheckBox>
-                                        </DockPanel>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <TextBlock x:Name="TxtNoSsd" Text="未检测到 SSD 硬盘" FontSize="12" Foreground="#FF9C99"
-                                   Visibility="Collapsed" Margin="0,6"/>
-                        <TextBlock Text="左侧选择记录 SMART 的 SSD，右侧可开启托盘温度，每 5 秒刷新一次。&#10;机械盘参与进程读写分析，不记录 SMART 历史。可从任务栏 ∧ 拖出温度图标。"
-                                   Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,9,0,0"/>
-                        <StackPanel Orientation="Horizontal">
-                            <Button x:Name="BtnUninstallBand" Content="卸载旧版 SSD 温度工具栏" Click="BtnUninstallBand_Click" FontSize="12"
-                                    Foreground="#FCA6A6" Padding="10,4" Margin="0,10,0,0"/>
-                        </StackPanel>
+    <Grid Background="{StaticResource AeroBackdrop}">
+        <Grid IsHitTestVisible="False">
+            <Rectangle Fill="{StaticResource AeroGlowTopLeft}"/>
+            <Rectangle Fill="{StaticResource AeroGlowTopRight}"/>
+            <Rectangle Fill="{StaticResource AeroGlowBottom}"/>
+        </Grid>
+
+        <DockPanel>
+            <!-- 顶部磨砂标题栏 -->
+            <Border DockPanel.Dock="Top" Background="{StaticResource GlassChrome}" BorderBrush="{StaticResource Edge}"
+                    BorderThickness="0,0,0,1" Padding="20,10">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Background="{StaticResource GlassPrimaryBg}" BorderBrush="#A6E6FFFF"
+                            BorderThickness="1" CornerRadius="9" Width="32" Height="32" Margin="0,0,11,0">
+                        <Path Style="{StaticResource Glyph}" Stroke="#FFFFFF" Width="15" Height="15" Margin="0"
+                              Data="M1 4 H4 M8 4 H15 M1 12 H9 M13 12 H15 M6 2 A2 2 0 1 1 5.99 2 M11 10 A2 2 0 1 1 10.99 10"/>
+                    </Border>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="监测设置" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource Ink}"/>
+                        <TextBlock Text="管理记录盘、托盘温度、采样策略与外观" Style="{StaticResource Eyebrow}" Margin="0,1,0,0"/>
                     </StackPanel>
-                </Border>
+                </StackPanel>
+            </Border>
 
-                <Border Style="{StaticResource SurfacePanel}" Margin="0,0,0,12">
-                    <StackPanel>
-                        <DockPanel Margin="0,0,0,12">
-                            <Path Style="{StaticResource Glyph}" Stroke="{StaticResource Accent}" Data="M8 1 A7 7 0 1 1 7.99 1 M8 4 V8 L11 10"/>
-                            <TextBlock Style="{StaticResource Heading}" Text="采样与存储"/>
-                        </DockPanel>
-                        <DockPanel Height="34">
-                            <TextBlock VerticalAlignment="Center" Width="85" Text="记录间隔"/>
-                            <TextBox x:Name="TxtInterval" Text="30" Width="75"/>
-                            <ComboBox x:Name="CmbUnit" Width="82" Margin="8,0,0,0" SelectedIndex="1" Foreground="{StaticResource Ink}">
-                                <ComboBox.Template>
-                                    <ControlTemplate TargetType="ComboBox">
-                                        <Grid>
-                                            <ToggleButton Focusable="False" ClickMode="Press"
-                                                          IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
-                                                <ToggleButton.Template>
-                                                    <ControlTemplate TargetType="ToggleButton">
-                                                        <Border Background="#1B283B" BorderBrush="#32435B" BorderThickness="1" CornerRadius="5">
-                                                            <Path Data="M0 0 L4 4 L8 0" Stroke="#B5C9E2" StrokeThickness="1.5" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,10,0"/>
-                                                        </Border>
-                                                    </ControlTemplate>
-                                                </ToggleButton.Template>
-                                            </ToggleButton>
-                                            <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" VerticalAlignment="Center"
-                                                              Margin="11,0,22,0" IsHitTestVisible="False"/>
-                                            <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True">
-                                                <Border Background="{StaticResource Surface}" Padding="3" Width="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
-                                                        BorderBrush="#32435B" BorderThickness="1" CornerRadius="5">
-                                                    <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/>
-                                                </Border>
-                                            </Popup>
-                                        </Grid>
-                                    </ControlTemplate>
-                                </ComboBox.Template>
-                                <ComboBox.ItemContainerStyle>
-                                    <Style TargetType="ComboBoxItem">
-                                        <Setter Property="Foreground" Value="{StaticResource Ink}"/>
-                                        <Setter Property="Padding" Value="8,5"/>
-                                        <Style.Triggers>
-                                            <Trigger Property="IsHighlighted" Value="True">
-                                                <Setter Property="Foreground" Value="#0C121E"/>
-                                            </Trigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </ComboBox.ItemContainerStyle>
-                                <ComboBoxItem Content="秒"/>
-                                <ComboBoxItem Content="分钟"/>
-                            </ComboBox>
-                            <TextBlock Style="{StaticResource Caption}" Text="最小 5 秒或 1 分钟，默认 30 分钟" Margin="14,0,0,0" TextWrapping="Wrap"/>
-                        </DockPanel>
-                        <DockPanel Margin="0,10,0,0" Height="34">
-                            <TextBlock VerticalAlignment="Center" Width="85" Text="数据目录" ToolTip="存放采样记录和每月 Excel 汇总表"/>
-                            <Button DockPanel.Dock="Right" Content="浏览…" Click="BtnBrowseData_Click" Margin="8,0,0,0" Padding="12,4"/>
-                            <TextBox x:Name="TxtDataPath" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-                        </DockPanel>
-                        <WrapPanel Margin="0,13,0,0">
-                            <CheckBox x:Name="ChkAutoStart" Content="登录 Windows 后自动启动" Margin="0,0,22,0"/>
-                            <CheckBox x:Name="ChkTray" Content="关闭窗口时最小化到托盘"/>
-                        </WrapPanel>
-                        <CheckBox x:Name="ChkUpdates" Margin="0,12,0,0" Content="自动检查 GitHub 正式版更新"
-                                  ToolTip="启动时检查一次，持续运行时每 24 小时检查一次。可随时在主界面手动检查。"/>
-                    </StackPanel>
-                </Border>
+            <!-- 底部磨砂保存栏 -->
+            <Border DockPanel.Dock="Bottom" Padding="20,10" Background="{StaticResource GlassFooter}"
+                    BorderBrush="{StaticResource Edge}" BorderThickness="0,1,0,0">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Content="取消" MinWidth="88" Height="32" Click="BtnCancel_Click" Margin="0,0,10,0" IsCancel="True"/>
+                    <Button Content="保存" MinWidth="96" Height="32" Style="{StaticResource Primary}" Click="BtnSave_Click" IsDefault="True"/>
+                </StackPanel>
+            </Border>
 
-                <Border Style="{StaticResource SurfacePanel}" Margin="0,0,0,12">
-                    <StackPanel>
-                        <DockPanel>
-                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                                <TextBlock Text="每日最低写入" Style="{StaticResource Caption}"/>
-                                <TextBox x:Name="TxtMinimum" Width="76" Margin="9,0,6,0" Height="32" IsEnabled="{Binding IsChecked,ElementName=ChkIo}"/>
-                                <TextBlock Text="MB" VerticalAlignment="Center"/>
+            <!-- 设置主体 -->
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Margin="18,10,18,8">
+                    <!-- 硬盘与托盘温度 -->
+                    <Border Style="{StaticResource SurfacePanel}" Padding="16,10" Margin="0,0,0,9">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,8">
+                                <Path Style="{StaticResource Glyph}" Stroke="{StaticResource Accent}" Width="15" Height="14"
+                                      Data="M1 11 L4.5 3 H17.5 L21 11 V18 H1 Z M1 11 H21 M5 14.5 H7 M9.5 14.5 H11.5"/>
+                                <TextBlock Style="{StaticResource Heading}" FontSize="13.5" Text="硬盘与托盘温度"/>
+                            </DockPanel>
+                            <ItemsControl x:Name="DiskList" HorizontalContentAlignment="Stretch">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="{StaticResource EdgeSubtle}" BorderThickness="0,0,0,1" Padding="0,8">
+                                            <DockPanel>
+                                                <CheckBox DockPanel.Dock="Right" IsChecked="{Binding ShowInTaskbar}" Margin="14,0,0,0"
+                                                          Content="托盘显示温度" FontSize="12" Foreground="{StaticResource InkSecondary}"
+                                                          ToolTip="每块硬盘显示一个温度数字。悬停查看盘符和型号，右键打开菜单。"/>
+                                                <CheckBox IsChecked="{Binding Selected}" ToolTip="{Binding Text}">
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding Disk.Model}" FontWeight="SemiBold" FontSize="13"
+                                                                   TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock FontFamily="{StaticResource MonoFont}" FontSize="11"
+                                                                   Foreground="{StaticResource Subtle}" Margin="0,2,0,0"
+                                                                   TextTrimming="CharacterEllipsis">
+                                                            <Run Text="{Binding Disk.TypeText, Mode=OneWay}" Foreground="#98D8FF"/>
+                                                            <Run Text="  ·  SN "/>
+                                                            <Run Text="{Binding Disk.Serial}"/>
+                                                        </TextBlock>
+                                                    </StackPanel>
+                                                </CheckBox>
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock x:Name="TxtNoSsd" Text="未检测到 SSD 硬盘" FontSize="12" Foreground="{StaticResource Danger}"
+                                       Visibility="Collapsed" Margin="0,6"/>
+                            <TextBlock Text="左侧选择记录 SMART 的 SSD，右侧可开启托盘温度（每 5 秒刷新）。机械盘参与进程读写分析，不记录 SMART 历史。"
+                                       Style="{StaticResource Eyebrow}" FontSize="11.5" TextWrapping="Wrap" Margin="0,8,0,0" LineHeight="18"/>
+                            <StackPanel Orientation="Horizontal">
+                                <Button x:Name="BtnUninstallBand" Content="卸载旧版 SSD 温度工具栏" Click="BtnUninstallBand_Click"
+                                        Style="{StaticResource DangerGhost}" FontSize="12" Padding="10,4" Margin="0,9,0,0"/>
                             </StackPanel>
-                            <CheckBox x:Name="ChkIo" Content="启用进程读写分析" FontWeight="SemiBold"/>
-                        </DockPanel>
-                        <TextBlock Style="{StaticResource Caption}" Margin="0,8,0,0" TextWrapping="Wrap"
-                                   Text="所有 SSD 和机械盘均参与。文件请求与物理磁盘分开统计，需管理员权限。&#10;每盘每进程当天写入达标后计入排行和报表。设为 0 可显示只读进程。&#10;每分钟汇总，明细保留 90 天，每日汇总长期保留。"/>
-                    </StackPanel>
-                </Border>
-
-                <Border Style="{StaticResource SurfacePanel}" Margin="0,0,0,12">
-                    <StackPanel>
-                        <DockPanel Margin="0,0,0,12">
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                <RadioButton x:Name="RbColor" Content="纯色" GroupName="bg" Checked="BgMode_Changed"/>
-                                <RadioButton x:Name="RbImage" Content="图片" GroupName="bg" Margin="20,0,0,0" Checked="BgMode_Changed"/>
-                            </StackPanel>
-                            <Path Style="{StaticResource Glyph}" Stroke="{StaticResource Accent}" Data="M1 1 H17 V15 H1 Z M1 13 L6 8 L9 11 L12 7 L17 12 M6 3.5 A1.5 1.5 0 1 1 5.99 3.5"/>
-                            <TextBlock Style="{StaticResource Heading}" Text="主窗口背景"/>
-                        </DockPanel>
-                        <StackPanel x:Name="ColorPanel" Orientation="Horizontal" Margin="0,0,0,9">
-                            <Button x:Name="SwatchDarkBlue" Style="{StaticResource Swatch}" Tag="#FF0C121E" Click="Swatch_Click"/>
-                            <Button x:Name="SwatchNavy" Style="{StaticResource Swatch}" Tag="#FF0F2438" Click="Swatch_Click"/>
-                            <Button x:Name="SwatchTeal" Style="{StaticResource Swatch}" Tag="#FF16303C" Click="Swatch_Click"/>
-                            <Button x:Name="SwatchPurple" Style="{StaticResource Swatch}" Tag="#FF2A2140" Click="Swatch_Click"/>
-                            <Button x:Name="SwatchGreen" Style="{StaticResource Swatch}" Tag="#FF1C2E22" Click="Swatch_Click"/>
-                            <Button x:Name="SwatchBrown" Style="{StaticResource Swatch}" Tag="#FF33261C" Click="Swatch_Click"/>
-                            <Button x:Name="SwatchLight" Style="{StaticResource Swatch}" Tag="#FFE8EAF0" Click="Swatch_Click"/>
-                            <Button x:Name="SwatchWhite" Style="{StaticResource Swatch}" Tag="#FFFFFFFF" Click="Swatch_Click"/>
                         </StackPanel>
-                        <DockPanel x:Name="ColorPanel2" Height="34">
-                            <Button DockPanel.Dock="Right" Content="调色板…" Click="BtnColorPicker_Click" Margin="8,0,0,0" Padding="12,4"/>
-                            <TextBox x:Name="TxtColor" Text="#FF0C121E"/>
-                        </DockPanel>
-                        <DockPanel x:Name="ImagePanel" Height="34" Visibility="Collapsed">
-                            <Button DockPanel.Dock="Right" Content="浏览…" Click="BtnBrowseImage_Click" Margin="8,0,0,0" Padding="12,4"/>
-                            <TextBox x:Name="TxtImagePath"/>
-                        </DockPanel>
-                        <TextBlock x:Name="TxtImageHint" FontSize="11" Foreground="#9FD8FF"/>
-                    </StackPanel>
-                </Border>
-            </StackPanel>
-        </ScrollViewer>
-    </DockPanel>
+                    </Border>
+
+                    <!-- 采样与存储 -->
+                    <Border Style="{StaticResource SurfacePanel}" Padding="16,10" Margin="0,0,0,9">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,11">
+                                <Path Style="{StaticResource Glyph}" Stroke="{StaticResource Accent}" Width="14" Height="14"
+                                      Data="M8 1 A7 7 0 1 1 7.99 1 M8 4 V8 L11 10"/>
+                                <TextBlock Style="{StaticResource Heading}" FontSize="13.5" Text="采样与存储"/>
+                            </DockPanel>
+                            <DockPanel Height="32">
+                                <TextBlock VerticalAlignment="Center" Width="78" Foreground="{StaticResource InkSecondary}" Text="记录间隔"/>
+                                <TextBox x:Name="TxtInterval" Text="30" Width="74"
+                                         FontFamily="{StaticResource NumFont}" Typography.NumeralAlignment="Tabular"/>
+                                <ComboBox x:Name="CmbUnit" Width="84" Margin="8,0,0,0" SelectedIndex="1">
+                                    <ComboBoxItem Content="秒"/>
+                                    <ComboBoxItem Content="分钟"/>
+                                </ComboBox>
+                                <TextBlock Style="{StaticResource Eyebrow}" Text="最小 5 秒或 1 分钟，默认 30 分钟"
+                                           Margin="14,0,0,0" TextWrapping="Wrap"/>
+                            </DockPanel>
+                            <DockPanel Margin="0,9,0,0" Height="32">
+                                <TextBlock VerticalAlignment="Center" Width="78" Foreground="{StaticResource InkSecondary}"
+                                           Text="数据目录" ToolTip="存放采样记录和每月 Excel 汇总表"/>
+                                <Button DockPanel.Dock="Right" Content="浏览…" Height="32" Click="BtnBrowseData_Click"
+                                        Margin="8,0,0,0" Padding="12,0"/>
+                                <TextBox x:Name="TxtDataPath" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                            </DockPanel>
+                            <Border BorderBrush="{StaticResource EdgeSubtle}" BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,11,0,0">
+                                <WrapPanel>
+                                    <CheckBox x:Name="ChkAutoStart" Content="登录 Windows 后自动启动" Margin="0,0,22,4" FontSize="12.5"/>
+                                    <CheckBox x:Name="ChkTray" Content="关闭窗口时最小化到托盘" Margin="0,0,22,4" FontSize="12.5"/>
+                                    <CheckBox x:Name="ChkUpdates" Content="自动检查 GitHub 正式版更新" Margin="0,0,0,4" FontSize="12.5"
+                                              ToolTip="启动时检查一次，持续运行时每 24 小时检查一次。可随时在主界面手动检查。"/>
+                                </WrapPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 进程读写分析 -->
+                    <Border Style="{StaticResource SurfacePanel}" Padding="16,10" Margin="0,0,0,9">
+                        <StackPanel>
+                            <DockPanel>
+                                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                                    <TextBlock Text="每日最低写入" Style="{StaticResource Eyebrow}"/>
+                                    <TextBox x:Name="TxtMinimum" Width="72" Margin="8,0,6,0" Height="30"
+                                             FontFamily="{StaticResource NumFont}" Typography.NumeralAlignment="Tabular"
+                                             IsEnabled="{Binding IsChecked, ElementName=ChkIo}"/>
+                                    <TextBlock Text="MB" FontSize="12" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <CheckBox x:Name="ChkIo" Content="启用进程读写分析" FontWeight="SemiBold"/>
+                            </DockPanel>
+                            <TextBlock Style="{StaticResource Eyebrow}" FontSize="11.5" Margin="0,8,0,0" TextWrapping="Wrap" LineHeight="18"
+                                       Text="所有 SSD 和机械盘均参与，文件请求与物理磁盘分开统计（需管理员权限）。每盘每进程当天写入达标后计入排行和报表，设为 0 可显示只读进程。每分钟汇总，明细保留 90 天。"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 主窗口背景 -->
+                    <Border Style="{StaticResource SurfacePanel}" Padding="16,10">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,10">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <RadioButton x:Name="RbColor" Content="纯色" GroupName="bg" Checked="BgMode_Changed"/>
+                                    <RadioButton x:Name="RbImage" Content="图片" GroupName="bg" Margin="18,0,0,0" Checked="BgMode_Changed"/>
+                                </StackPanel>
+                                <Path Style="{StaticResource Glyph}" Stroke="{StaticResource Accent}" Width="14" Height="13"
+                                      Data="M1 1 H17 V15 H1 Z M1 13 L6 8 L9 11 L12 7 L17 12 M6 3.5 A1.5 1.5 0 1 1 5.99 3.5"/>
+                                <TextBlock Style="{StaticResource Heading}" FontSize="13.5" Text="主窗口背景"/>
+                            </DockPanel>
+                            <StackPanel x:Name="ColorPanel" Orientation="Horizontal" Margin="0,0,0,9">
+                                <Button x:Name="SwatchAero" Style="{StaticResource Swatch}" Tag="#FF122740" Click="Swatch_Click"/>
+                                <Button x:Name="SwatchDarkBlue" Style="{StaticResource Swatch}" Tag="#FF0C121E" Click="Swatch_Click"/>
+                                <Button x:Name="SwatchNavy" Style="{StaticResource Swatch}" Tag="#FF0F2438" Click="Swatch_Click"/>
+                                <Button x:Name="SwatchTeal" Style="{StaticResource Swatch}" Tag="#FF16303C" Click="Swatch_Click"/>
+                                <Button x:Name="SwatchPurple" Style="{StaticResource Swatch}" Tag="#FF2A2140" Click="Swatch_Click"/>
+                                <Button x:Name="SwatchGreen" Style="{StaticResource Swatch}" Tag="#FF1C2E22" Click="Swatch_Click"/>
+                                <Button x:Name="SwatchBrown" Style="{StaticResource Swatch}" Tag="#FF33261C" Click="Swatch_Click"/>
+                                <Button x:Name="SwatchLight" Style="{StaticResource Swatch}" Tag="#FFE8EAF0" Click="Swatch_Click"/>
+                                <Button x:Name="SwatchWhite" Style="{StaticResource Swatch}" Tag="#FFFFFFFF" Click="Swatch_Click"/>
+                            </StackPanel>
+                            <DockPanel x:Name="ColorPanel2" Height="32">
+                                <Button DockPanel.Dock="Right" Content="调色板…" Height="32" Click="BtnColorPicker_Click"
+                                        Margin="8,0,0,0" Padding="12,0"/>
+                                <TextBox x:Name="TxtColor" Text="#FF122740" FontFamily="{StaticResource MonoFont}"/>
+                            </DockPanel>
+                            <DockPanel x:Name="ImagePanel" Height="32" Visibility="Collapsed">
+                                <Button DockPanel.Dock="Right" Content="浏览…" Height="32" Click="BtnBrowseImage_Click"
+                                        Margin="8,0,0,0" Padding="12,0"/>
+                                <TextBox x:Name="TxtImagePath"/>
+                            </DockPanel>
+                            <TextBlock x:Name="TxtImageHint" FontSize="11.5" Foreground="{StaticResource Accent}" Margin="0,5,0,0"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </DockPanel>
+    </Grid>
 </Window>

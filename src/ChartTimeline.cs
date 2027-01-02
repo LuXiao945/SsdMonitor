@@ -78,9 +78,11 @@ public sealed class ChartTimeline
             MinimumRange = Math.Min(_max - _min, 1.0 / 86400),
             IntervalLength = TickSpacing(_max - _min),
             MajorGridlineStyle = LineStyle.Solid,
-            MajorGridlineColor = OxyColor.FromArgb(37, 151, 181, 209),
+            MajorGridlineColor = OxyColor.FromArgb(34, 212, 236, 255),
             TickStyle = TickStyle.None,
-            AxisTickToLabelDistance = 5,
+            AxisTickToLabelDistance = 6,
+            Font = "Segoe UI",
+            FontSize = 11,
         };
         _axes.Add(axis);
         return axis;

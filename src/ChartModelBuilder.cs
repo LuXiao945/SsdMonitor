@@ -14,19 +14,19 @@ public static class ChartModelBuilder
     public const string Range30Days = "最近30天";
     public const string RangeAll = "全部";
 
-    // 配色
-    private static readonly OxyColor ColorTemp = OxyColor.Parse("#FFB26B");
-    private static readonly OxyColor ColorCpu = OxyColor.Parse("#FF8296");
-    private static readonly OxyColor ColorGpu = OxyColor.Parse("#ADA1FF");
-    private static readonly OxyColor ColorWrite = OxyColor.Parse("#69B3FF");
-    private static readonly OxyColor ColorRead = OxyColor.Parse("#54DEC5");
-    private static readonly OxyColor ColorDaily = OxyColor.Parse("#F7D577");
+    // 配色 · Win7 Aero Frost 通透数据色板
+    private static readonly OxyColor ColorTemp = OxyColor.Parse("#FFC37B");
+    private static readonly OxyColor ColorCpu = OxyColor.Parse("#FF98AE");
+    private static readonly OxyColor ColorGpu = OxyColor.Parse("#C0B0FF");
+    private static readonly OxyColor ColorWrite = OxyColor.Parse("#73C6FF");
+    private static readonly OxyColor ColorRead = OxyColor.Parse("#68EAE0");
+    private static readonly OxyColor ColorDaily = OxyColor.Parse("#FCE28D");
 
     private static readonly OxyColor[] PiePalette =
     {
         ColorRead, ColorWrite, ColorGpu, ColorCpu, ColorTemp, ColorDaily,
-        OxyColor.Parse("#52BED7"), OxyColor.Parse("#7283E3"), OxyColor.Parse("#D3A2C4"),
-        OxyColor.FromRgb(0x90, 0xA4, 0xAE), OxyColor.FromRgb(0xF0, 0x62, 0x92), OxyColor.FromRgb(0xCE, 0xD9, 0x77),
+        OxyColor.Parse("#7DD3FC"), OxyColor.Parse("#A5B4FC"), OxyColor.Parse("#F0ABFC"),
+        OxyColor.Parse("#B0C4D8"), OxyColor.Parse("#FDA4AF"), OxyColor.Parse("#BEF264"),
     };
 
     /// <summary>加载指定时间范围内的全部记录</summary>
@@ -139,13 +139,14 @@ public static class ChartModelBuilder
     {
         Title = title,
         Color = color,
-        StrokeThickness = daily ? 2.6 : 1.7,
+        StrokeThickness = daily ? 3.0 : 1.75,
+        LineJoin = LineJoin.Round,
         BrokenLineStyle = LineStyle.None,
         MarkerType = MarkerType.Circle, // 中断前后只有一次采样的孤点也要可见
-        MarkerSize = daily ? 2 : 1.5,
+        MarkerSize = daily ? 2.6 : 1.6,
         MarkerResolution = daily ? 0 : 9,
         MarkerFill = color,
-        MarkerStroke = OxyColor.Parse("#141D2C"),
+        MarkerStroke = OxyColor.FromArgb(200, 26, 52, 80),
         MarkerStrokeThickness = daily ? 1 : 0,
         CanTrackerInterpolatePoints = false,
         TrackerFormatString = "{0}  {4:0.####}" + (temperature ? " °C" : " GB") + "\n{2:yyyy-MM-dd HH:mm:ss}",
@@ -154,20 +155,23 @@ public static class ChartModelBuilder
     private static PlotModel LineModel(LineSeries line, ChartTimeline timeline)
     {
         var model = NewBaseModel();
-        // 左右留白固定，避免不同数量级的纵轴标签挤偏时间刻度。
-        model.PlotMargins = new OxyThickness(38, 9, 78, 25);
+        // 左右留白固定，避免不同数量级的纵轴标签挤偏时间刻度，也避免首日 MM-dd HH:mm 标签被裁切。
+        model.PlotMargins = new OxyThickness(40, 10, 74, 26);
         model.Axes.Add(timeline.CreateAxis());
         model.Axes.Add(new LinearAxis
         {
             Position = AxisPosition.Right,
             IsAxisVisible = line.Points.Count != 0,
             IsPanEnabled = false, IsZoomEnabled = false,
-            MinimumPadding = 0.12, MaximumPadding = 0.12,
-            IntervalLength = 32,
+            MinimumPadding = 0.14, MaximumPadding = 0.14,
+            IntervalLength = 38,
             TickStyle = TickStyle.None,
-            AxisTickToLabelDistance = 9,
+            AxisTickToLabelDistance = 10,
+            Font = "Segoe UI",
+            FontSize = 11,
+            TextColor = OxyColor.Parse("#A3BDD6"),
             MajorGridlineStyle = LineStyle.Solid,
-            MajorGridlineColor = OxyColor.FromArgb(22, 159, 185, 211),
+            MajorGridlineColor = OxyColor.FromArgb(26, 212, 236, 255),
         });
         if (line.Points.Count > 0) model.Series.Add(line);
         return model;
@@ -210,8 +214,8 @@ public static class ChartModelBuilder
 
         var pie = new PieSeries
         {
-            StartAngle = -90, InnerDiameter = 0.72, Diameter = 0.98,
-            StrokeThickness = 1.8, Stroke = OxyColor.Parse("#141D2C"),
+            StartAngle = -90, InnerDiameter = 0.72, Diameter = 0.96,
+            StrokeThickness = 1.8, Stroke = OxyColor.FromArgb(140, 22, 48, 76),
             InsideLabelFormat = null, OutsideLabelFormat = null,
             TrackerFormatString = "{1}  {2:0.####} GB  ({3:P1})",
         };
@@ -244,8 +248,8 @@ public static class ChartModelBuilder
         Padding = new OxyThickness(0),
         DefaultFont = "Microsoft YaHei UI",
         DefaultFontSize = 11,
-        TextColor = OxyColor.Parse("#98AAC2"),
-        TitleColor = OxyColor.FromRgb(0xB6, 0xBF, 0xD4),
+        TextColor = OxyColor.Parse("#A3BDD6"),
+        TitleColor = OxyColor.Parse("#D4E4F5"),
         TitleFontSize = 12,
         PlotAreaBorderThickness = new OxyThickness(0),
         IsLegendVisible = false,

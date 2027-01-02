@@ -15,7 +15,7 @@ public partial class App : System.Windows.Application
         if (e.Args.FirstOrDefault() == UpdateInstall.Mode)
         {
             Shutdown(UpdateInstall.Apply(e.Args, message =>
-                MessageBox.Show(message, "SSD 硬盘监测 · 更新", MessageBoxButton.OK, MessageBoxImage.Warning)));
+                ThemedDialog.ShowWarning(message, "SSD 硬盘监测 · 更新")));
             return;
         }
         if (e.Args.FirstOrDefault() == TemperatureHost.Mode)
@@ -52,8 +52,7 @@ public partial class App : System.Windows.Application
         _mutex = new Mutex(true, "SsdMonitor_SingleInstance_2026", out bool createdNew);
         if (!createdNew)
         {
-            MessageBox.Show("SSD 硬盘监测已经在运行中。\n如需打开窗口，请查看系统托盘图标。", "SSD 硬盘监测",
-                MessageBoxButton.OK, MessageBoxImage.Information);
+            ThemedDialog.ShowInfo("SSD 硬盘监测已经在运行中。\n如需打开窗口，请查看系统托盘图标。", "SSD 硬盘监测");
             Shutdown();
             return;
         }

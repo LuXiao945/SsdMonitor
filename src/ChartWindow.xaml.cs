@@ -26,6 +26,7 @@ public partial class ChartWindow : Window
     {
         _disk = disk;
         InitializeComponent();
+        WindowChromeHelper.ApplyDarkTitleBar(this);
         Title = $"历史图表 - {disk.Model}";
         DiskTitle.Text = disk.Model;
         _filters = [ChkTemp, ChkCpu, ChkGpu, ChkWrite, ChkRead, ChkDaily];
@@ -65,7 +66,7 @@ public partial class ChartWindow : Window
             _cards[i].Visibility = _filters[i].IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             var model = _charts.Trends[i];
             model.Axes[0].TextColor = i == last ? model.TextColor : OxyColors.Transparent;
-            model.PlotMargins = new OxyThickness(38, 9, 78, i == last ? 25 : 9);
+            model.PlotMargins = new OxyThickness(40, 10, 74, i == last ? 26 : 8);
             model.InvalidatePlot(false);
         }
     }
