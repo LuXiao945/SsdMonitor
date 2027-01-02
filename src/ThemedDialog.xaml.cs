@@ -11,7 +11,7 @@ public partial class ThemedDialog : Window
         string confirmText = "确定", string cancelText = "取消")
     {
         InitializeComponent();
-        WindowChromeHelper.ApplyDarkTitleBar(this);
+        WindowChromeHelper.ApplyGlassChrome(this);
         Title = title;
         TitleText.Text = title;
         MessageText.Text = message;

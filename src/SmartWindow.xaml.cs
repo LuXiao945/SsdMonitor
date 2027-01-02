@@ -12,7 +12,7 @@ public partial class SmartWindow : Window
     internal SmartWindow(DiskInfo disk, bool preview = false)
     {
         InitializeComponent();
-        WindowChromeHelper.ApplyDarkTitleBar(this);
+        WindowChromeHelper.ApplyGlassChrome(this);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height - 24);
         _disk = disk;
         Title = $"SMART 硬盘信息 · 磁盘 {disk.DriveIndex}";

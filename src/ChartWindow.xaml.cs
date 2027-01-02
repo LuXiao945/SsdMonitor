@@ -26,7 +26,7 @@ public partial class ChartWindow : Window
     {
         _disk = disk;
         InitializeComponent();
-        WindowChromeHelper.ApplyDarkTitleBar(this);
+        WindowChromeHelper.ApplyGlassChrome(this);
         Title = $"历史图表 - {disk.Model}";
         DiskTitle.Text = disk.Model;
         _filters = [ChkTemp, ChkCpu, ChkGpu, ChkWrite, ChkRead, ChkDaily];

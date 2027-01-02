@@ -1,4 +1,5 @@
 <Window x:Class="SsdMonitor.SmartWindow"
+        xmlns:local="clr-namespace:SsdMonitor"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="SMART 硬盘信息" Width="788" Height="760" MinWidth="634" MinHeight="420"
@@ -51,7 +52,8 @@
             <Border Background="{StaticResource GlassChrome}" BorderBrush="{StaticResource Edge}" BorderThickness="0,0,0,1"
                     Padding="20,14">
                 <DockPanel>
-                    <Button x:Name="Reload" DockPanel.Dock="Right" Style="{StaticResource Primary}"
+                    <local:WindowButtons DockPanel.Dock="Right" Margin="0,0,-7,0"/>
+                    <Button x:Name="Reload" DockPanel.Dock="Right" Style="{StaticResource Primary}" WindowChrome.IsHitTestVisibleInChrome="True"
                             Height="32" Padding="15,0" VerticalAlignment="Center" Margin="16,0,0,0" Click="Reload_Click">
                         <StackPanel Orientation="Horizontal">
                             <Path Style="{StaticResource Glyph}" Stroke="#FFFFFF" Width="13" Height="13"
@@ -59,7 +61,7 @@
                             <TextBlock Text="刷新"/>
                         </StackPanel>
                     </Button>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <DockPanel VerticalAlignment="Center">
                         <Border Background="{StaticResource GlassPrimaryBg}" BorderBrush="#A6E6FFFF"
                                 BorderThickness="1" CornerRadius="10" Width="36" Height="36" Margin="0,0,13,0">
                             <Path Style="{StaticResource Glyph}" Stroke="#FFFFFF" Width="18" Height="18" Margin="0"
@@ -71,7 +73,7 @@
                             <TextBlock x:Name="Identity" Style="{StaticResource MonoText}" FontSize="11.5"
                                        Foreground="{StaticResource Muted}" Margin="0,3,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
-                    </StackPanel>
+                    </DockPanel>
                 </DockPanel>
             </Border>
 

@@ -31,6 +31,7 @@ class Program
     static void Main(string[] args)
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
+        if (args.SequenceEqual(["--test-chrome"])) { ChromeChecks.Run(); return; }
         if (args.SequenceEqual(["--test-copy"])) { CopyProbe.Run(); return; }
         if (args.FirstOrDefault() == TemperatureHost.Mode && args.LastOrDefault() == "--trace-only")
         {
@@ -321,10 +322,12 @@ class Program
         ((TextBox)main.FindName("LogBox")).Text = "[14:30:00] 开始记录，间隔 30 分钟，共 2 块硬盘\n[15:00:00] 已记录 2 块硬盘";
         RenderWindow(main, "main", 984, 718);
         RenderWindow(main, "main-small", 664, 461);
-        var release = new PublishedVersion("v1.0.2", GitHubUpdates.Parse("v1.0.2"),
-            new ReleaseAsset("SsdMonitor-1.0.2-win-x64.zip", 7300000, new string('A', 64)));
+        Check(((TextBlock)main.FindName("SettingsLabel")).Visibility == Visibility.Collapsed, "窄窗口操作栏没有收起");
+        var release = new PublishedVersion("v1.1.2", GitHubUpdates.Parse("v1.1.2"),
+            new ReleaseAsset("SsdMonitor-1.1.2-win-x64.zip", 7300000, new string('A', 64)));
         main.ShowAvailableUpdate(release, previewSingleFile: true);
         RenderWindow(main, "update", 984, 718);
+        Check(((TextBlock)main.FindName("SettingsLabel")).Visibility == Visibility.Visible, "宽窗口操作栏未恢复");
         RenderWindow(main, "update-small", 664, 461);
         main.ShowDownloadProgress(release, 58);
         RenderWindow(main, "update-progress", 664, 461);

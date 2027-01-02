@@ -1,4 +1,5 @@
 <Window x:Class="SsdMonitor.SettingsWindow"
+        xmlns:local="clr-namespace:SsdMonitor"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="监测设置" Height="748" Width="672" MinHeight="500" MinWidth="548"
@@ -55,7 +56,8 @@
             <!-- 顶部磨砂标题栏 -->
             <Border DockPanel.Dock="Top" Background="{StaticResource GlassChrome}" BorderBrush="{StaticResource Edge}"
                     BorderThickness="0,0,0,1" Padding="20,10">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <DockPanel VerticalAlignment="Center">
+                    <local:WindowButtons DockPanel.Dock="Right" Margin="0,0,-7,0"/>
                     <Border Background="{StaticResource GlassPrimaryBg}" BorderBrush="#A6E6FFFF"
                             BorderThickness="1" CornerRadius="9" Width="32" Height="32" Margin="0,0,11,0">
                         <Path Style="{StaticResource Glyph}" Stroke="#FFFFFF" Width="15" Height="15" Margin="0"
@@ -65,7 +67,7 @@
                         <TextBlock Text="监测设置" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource Ink}"/>
                         <TextBlock Text="管理记录盘、托盘温度、采样策略与外观" Style="{StaticResource Eyebrow}" Margin="0,1,0,0"/>
                     </StackPanel>
-                </StackPanel>
+                </DockPanel>
             </Border>
 
             <!-- 底部磨砂保存栏 -->

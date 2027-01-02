@@ -32,7 +32,7 @@ public partial class MainWindow : Window
     internal MainWindow(bool preview)
     {
         InitializeComponent();
-        WindowChromeHelper.ApplyDarkTitleBar(this);
+        WindowChromeHelper.ApplyGlassChrome(this);
         CheckUpdates.ToolTip = $"当前版本 v{GitHubUpdates.Format(GitHubUpdates.Current)} · 检查 GitHub 正式版";
         if (preview)
         {
@@ -57,6 +57,13 @@ public partial class MainWindow : Window
 
         AppLog.Posted += OnLogPosted;
         RefreshCards();
+    }
+
+    private void Header_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        bool compact = e.NewSize.Width < 710;
+        FolderLabel.Visibility = SettingsLabel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        FolderIcon.Margin = SettingsIcon.Margin = new Thickness(0, 0, compact ? 0 : 7, 0);
     }
 
     private void Window_Loaded(object sender, RoutedEventArgs e)

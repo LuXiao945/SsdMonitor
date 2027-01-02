@@ -14,7 +14,7 @@ public partial class SettingsWindow : Window
     public SettingsWindow(AppSettings settings, List<DiskInfo> allDisks)
     {
         InitializeComponent();
-        WindowChromeHelper.ApplyDarkTitleBar(this);
+        WindowChromeHelper.ApplyGlassChrome(this);
 
         // 罗列所有 SSD
         var ssds = allDisks.Where(d => d.IsSsd).ToList();

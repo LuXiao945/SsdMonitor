@@ -22,6 +22,7 @@
 | 操作 | PowerShell 命令 |
 | --- | --- |
 | 模拟采样和窗口预览 | `dotnet run --project tools/ChartProbe -c Release` |
+| 短暂显示预览窗口，检查玻璃标题栏顶边、拖动和缩放区域、双击和窗口按钮，不启动监测 | `dotnet run --project tools/ChartProbe -c Release -- --test-chrome` |
 | 实测双层进程读写和管理员辅助进程通信，需要管理员权限。在测试目录临时写入 8 MiB，不加载测温驱动 | `dotnet run --project tools/ChartProbe -c Release -- --test-io` |
 | 实测关闭文件后系统缓存回写的进程归属，需要管理员权限。临时写入 64 MiB，不加载测温驱动 | `dotnet run --project tools/ChartProbe -c Release -- --test-cache` |
 | 使用 Windows 复制接口验证系统预读、代写和缓存回写的归属。需要管理员权限，在测试目录生成并复制 64 MiB 临时文件，不加载测温驱动 | `dotnet run --project tools/ChartProbe -c Release -- --test-copy` |

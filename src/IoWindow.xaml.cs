@@ -35,7 +35,7 @@ public partial class IoWindow : Window
     public IoWindow(DiskInfo disk, List<DiskInfo> disks)
     {
         InitializeComponent();
-        WindowChromeHelper.ApplyDarkTitleBar(this);
+        WindowChromeHelper.ApplyGlassChrome(this);
         _disks = disks.OrderBy(d => d.DriveIndex).ToList();
         Drives.Items.Add("全部硬盘对比");
         foreach (var d in _disks) Drives.Items.Add(IoStore.Label(d));
