@@ -74,13 +74,19 @@ public partial class MainWindow
             string message = ex switch
             {
                 OperationCanceledException => "连接 GitHub 超时，请稍后重试。",
-                HttpRequestException { StatusCode: HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests }
-                    => "GitHub 暂时限制了访问，请稍后重试。",
+                HttpRequestException { StatusCode: HttpStatusCode.TooManyRequests }
+                    => "GitHub 请求过多，请稍后重试或手动查看发行页。",
+                HttpRequestException { StatusCode: HttpStatusCode.Forbidden }
+                    => "GitHub 拒绝了检查请求，可手动查看发行页。",
                 HttpRequestException => "无法连接 GitHub，请检查网络后重试。",
                 FormatException => ex.Message,
                 _ => "无法识别 GitHub 返回的版本信息。"
             };
-            if (_manualRequested) ShowUpdateStatus("检查更新失败", message);
+            if (_manualRequested)
+            {
+                ShowUpdateStatus("检查更新失败", message);
+                ManualDownload.Visibility = Visibility.Visible;
+            }
             else AppLog.Post("自动检查更新失败 · " + message);
         }
         finally
@@ -167,11 +173,12 @@ public partial class MainWindow
 
     private void ManualDownload_Click(object sender, RoutedEventArgs e)
     {
-        if (_available == null || _installing) return;
-        try { Process.Start(new ProcessStartInfo(_available.Page) { UseShellExecute = true }); }
+        if (_installing) return;
+        string url = _available?.Page ?? GitHubUpdates.LatestPage;
+        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
         catch (Exception)
         {
-            UpdateDetail.Text = $"无法启动浏览器，请访问 {_available.Page}";
+            UpdateDetail.Text = $"无法启动浏览器，请访问 {url}";
         }
     }
 

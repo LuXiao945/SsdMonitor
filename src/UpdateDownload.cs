@@ -16,7 +16,7 @@ internal static class UpdateDownload
     }) { Timeout = TimeSpan.FromSeconds(45) };
 
     // 只从固定仓库下载。GitHub 会把请求重定向到有时效的发行附件地址。
-    private static async Task<HttpResponseMessage> OpenAsync(HttpClient client, Uri url, CancellationToken token)
+    internal static async Task<HttpResponseMessage> OpenAsync(HttpClient client, Uri url, CancellationToken token)
     {
         for (int i = 0; i < 5; i++)
         {

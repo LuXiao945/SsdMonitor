@@ -10,6 +10,8 @@ internal static class UpdateChecks
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage message, CancellationToken token)
         {
+            if (message.RequestUri.AbsoluteUri == GitHubUpdates.LatestPage)
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
             Check(message.Method == HttpMethod.Get &&
                 message.RequestUri.AbsoluteUri == "https://api.github.com/repos/LuXiao945/SsdMonitor/releases/latest" &&
                 message.Headers.UserAgent.Count > 0 && message.Headers.Authorization == null && message.Content == null,
@@ -39,6 +41,7 @@ internal static class UpdateChecks
 
     internal static void Run()
     {
+        CheckReleaseFallback();
         CheckInvalidPackages();
         var current = new Version(1, 9, 9);
         var newer = Read("""{"tag_name":"v1.10.0","draft":false,"prerelease":false,"html_url":"https://example.org/"}""");
@@ -72,6 +75,65 @@ internal static class UpdateChecks
         using var client = new HttpClient(new Stub(HttpStatusCode.OK, ""));
         Expect<OperationCanceledException>(() => GitHubUpdates.LatestAsync(cancelled.Token, client).GetAwaiter().GetResult());
         Console.WriteLine("GitHub 版本比较、配置恢复、单版忽略、手动检查、后续提醒、异常响应和取消均通过。");
+    }
+
+    private sealed class ReleaseStub(string redirect, string manifest, HttpStatusCode apiStatus, string api) : HttpMessageHandler
+    {
+        public int Calls { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            Check(request.Headers.Authorization == null && request.Headers.UserAgent.Count > 0 &&
+                request.Method == HttpMethod.Get && request.Content == null, "检查请求包含多余数据");
+            Calls++;
+            var response = request.RequestUri.AbsoluteUri switch
+            {
+                GitHubUpdates.LatestPage => new HttpResponseMessage(HttpStatusCode.Found)
+                    { Headers = { Location = new Uri(redirect, UriKind.RelativeOrAbsolute) } },
+                "https://github.com/LuXiao945/SsdMonitor/releases/download/v1.9.0/update.json" =>
+                    manifest == null ? new HttpResponseMessage(HttpStatusCode.NotFound) :
+                    new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(manifest) },
+                "https://api.github.com/repos/LuXiao945/SsdMonitor/releases/latest" =>
+                    new HttpResponseMessage(apiStatus) { Content = new StringContent(api) },
+                _ => throw new InvalidOperationException("请求了意外地址 " + request.RequestUri)
+            };
+            return Task.FromResult(response);
+        }
+    }
+
+    private static void CheckReleaseFallback()
+    {
+        const string tag = "/LuXiao945/SsdMonitor/releases/tag/v1.9.0";
+        string hash = new('B', 64);
+        string json = JsonSerializer.Serialize(new
+        {
+            tag_name = "v1.9.0", draft = false, prerelease = false,
+            assets = new[] { new { name = "SsdMonitor-1.9.0-win-x64.zip", size = 1234, state = "uploaded", digest = "sha256:" + hash } }
+        });
+        PublishedVersion Probe(string location, string manifest, int calls, HttpStatusCode status = HttpStatusCode.Forbidden,
+            string api = "", Version installed = null)
+        {
+            var handler = new ReleaseStub(location, manifest, status, api);
+            using var client = new HttpClient(handler);
+            var release = GitHubUpdates.LatestAsync(CancellationToken.None, client, installed ?? new Version(1, 0, 0))
+                .GetAwaiter().GetResult();
+            Check(handler.Calls == calls, "检查更新请求数异常");
+            return release;
+        }
+        Check(Probe("https://github.com" + tag, json, 2)?.Asset == new ReleaseAsset("SsdMonitor-1.9.0-win-x64.zip", 1234, hash),
+            "未通过正式版入口和校验文件识别发行包");
+        Check(Probe(tag, null, 1, installed: new Version(1, 9, 0, 0))?.Tag == "v1.9.0", "同版多余请求");
+        foreach (var invalid in new[] { null, "bad json", "[]", json.Replace(hash, "bad"),
+            json.Replace("1.9.0", "1.8.0"), new string('a', 17000) })
+            Check(Probe(tag, invalid, 3) is { Tag: "v1.9.0", Asset: null }, "限流时错误提供一键更新或丢失正式版");
+        Check(Probe(tag, null, 3, HttpStatusCode.TooManyRequests) is { Tag: "v1.9.0", Asset: null }, "429 未降级");
+        Check(Probe(tag, null, 3, HttpStatusCode.OK, json)?.Asset?.Sha256 == hash, "缺少校验文件时未使用官方 API");
+        Check(Probe(tag, null, 3, HttpStatusCode.OK, json.Replace("1.9.0", "1.8.0")) is { Tag: "v1.9.0", Asset: null },
+            "混用了不同发行版的校验信息");
+        foreach (string location in new[] { "https://example.org" + tag, "http://github.com" + tag, tag + "/other", tag + "?x=1" })
+            Check(Probe(location, null, 2, HttpStatusCode.NotFound) == null, "错误接受外部或无效版本地址");
+        Console.WriteLine("正式版跳转、同版单请求、403/429 限流、校验文件和手动下载回退通过。");
     }
 
     private sealed class PackageStub(byte[] bytes, string redirect = null) : HttpMessageHandler
@@ -127,7 +189,7 @@ internal static class UpdateChecks
 
     internal static async Task TestDownload()
     {
-        var release = await GitHubUpdates.LatestAsync(CancellationToken.None);
+        var release = await GitHubUpdates.LatestAsync(CancellationToken.None, installed: new Version(0, 0));
         Check(release?.Asset != null, "无可校验的正式版附件");
         string id = Guid.NewGuid().ToString("N");
         string stage = Path.Combine(AppContext.BaseDirectory, ".SsdMonitor-update-" + id);
