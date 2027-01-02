@@ -4,6 +4,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:oxy="http://oxyplot.org/wpf"
         Title="历史图表" Height="841" Width="1320" MinWidth="956" MinHeight="644"
+        Icon="/SsdMonitor;component/Assets/app.ico"
         WindowStartupLocation="CenterOwner" Background="#122740" Foreground="#F4F9FF"
         PreviewKeyDown="OnChartKeyDown" FontFamily="Microsoft YaHei UI" FontSize="13" UseLayoutRounding="True"
         TextOptions.TextFormattingMode="Display">

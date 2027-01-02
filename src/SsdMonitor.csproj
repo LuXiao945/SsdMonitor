@@ -12,9 +12,11 @@
     <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
     <SuppressTfmSupportBuildWarnings>true</SuppressTfmSupportBuildWarnings>
     <Version>1.1.2</Version>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
+    <Resource Include="Assets\app.ico" />
     <EmbeddedResource Include="ThirdParty\PawnIO\IntelMSR.bin" LogicalName="SsdMonitor.IntelMSR.bin" />
     <EmbeddedResource Include="Native\DeviceCallback.dll" LogicalName="SsdMonitor.Driver.DeviceCallback.dll" />
     <EmbeddedResource Include="ThirdParty\PawnIO\PawnIO.inf;ThirdParty\PawnIO\PawnIO.sys;ThirdParty\PawnIO\pawnio.cat">

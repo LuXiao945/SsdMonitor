@@ -161,15 +161,30 @@ public partial class MainWindow : Window
 
     private static Drawing.Icon CreateTrayIcon()
     {
+        try
+        {
+            var info = Application.GetResourceStream(new Uri("pack://application:,,,/SsdMonitor;component/Assets/app.ico"));
+            if (info?.Stream != null)
+            {
+                using (info.Stream)
+                {
+                    var size = System.Windows.Forms.SystemInformation.SmallIconSize;
+                    using var icon = new Drawing.Icon(info.Stream, size);
+                    return (Drawing.Icon)icon.Clone();
+                }
+            }
+        }
+        catch { }
+
         using var bmp = new Drawing.Bitmap(32, 32);
         using (var g = Drawing.Graphics.FromImage(bmp))
         {
             g.SmoothingMode = Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            using var bg = new Drawing.SolidBrush(Drawing.Color.FromArgb(30, 60, 120));
+            using var bg = new Drawing.SolidBrush(Drawing.Color.FromArgb(40, 138, 224));
             g.FillEllipse(bg, 2, 2, 28, 28);
             using var fg = new Drawing.SolidBrush(Drawing.Color.White);
             g.FillEllipse(fg, 9, 9, 14, 14);
-            using var hole = new Drawing.SolidBrush(Drawing.Color.FromArgb(30, 60, 120));
+            using var hole = new Drawing.SolidBrush(Drawing.Color.FromArgb(40, 138, 224));
             g.FillEllipse(hole, 14, 14, 4, 4);
         }
         IntPtr hIcon = bmp.GetHicon();

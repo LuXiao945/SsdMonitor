@@ -3,6 +3,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="监测设置" Height="748" Width="672" MinHeight="500" MinWidth="548"
+        Icon="/SsdMonitor;component/Assets/app.ico"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         FontFamily="Microsoft YaHei UI" FontSize="13" Background="#122740" Foreground="#F4F9FF"
         UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">

@@ -3,6 +3,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="提示" Width="438" SizeToContent="Height" MaxWidth="520" MinWidth="360"
+        Icon="/SsdMonitor;component/Assets/app.ico"
         ResizeMode="NoResize" ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
         Background="#132A45" Foreground="#F4F9FF" FontFamily="Microsoft YaHei UI" FontSize="13"
         UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">

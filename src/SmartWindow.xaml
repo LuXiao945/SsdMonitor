@@ -3,6 +3,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="SMART 硬盘信息" Width="788" Height="760" MinWidth="634" MinHeight="420"
+        Icon="/SsdMonitor;component/Assets/app.ico"
         Background="#122740" Foreground="#F4F9FF" FontFamily="Microsoft YaHei UI" FontSize="13"
         WindowStartupLocation="CenterOwner" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
     <Window.Resources>
