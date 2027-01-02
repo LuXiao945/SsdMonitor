@@ -173,15 +173,67 @@ internal static class IoChecks
             win.Close();
             string rec = DailyExporter.RecordFile(root,today,ssd.Serial);
             Directory.CreateDirectory(Path.GetDirectoryName(rec));
-            File.WriteAllLines(rec,Enumerable.Range(0,3).Select(i => System.Text.Json.JsonSerializer.Serialize(
-                new RecordEntry { Time=now.AddMinutes(30*i),IntervalSeconds=1800,SessionId=1,WriteBytes=6e9+i*1e9,
+            string longName = new string('W', 180) + ".exe";
+            Save(Item(0,longName,5_000_000_000,now.AddMinutes(10)));
+            File.WriteAllLines(rec,Enumerable.Range(-1,4).Select(i => System.Text.Json.JsonSerializer.Serialize(
+                new RecordEntry { Time=now.AddMinutes(i < 0 ? -240 : 30*i),IntervalSeconds=1800,SessionId=i < 0 ? 0 : 1,
+                    Leaders=i == 1 ? new ProcessLeaders(longName,longName,longName) : null,WriteBytes=6e9+i*1e9,
                     ReadBytes=8e9+i*2e9,TempC=33+i,CpuTempC=40+i,GpuTempC=49+i })));
             var history = new ChartWindow(ssd);
+            var rootPanel = (FrameworkElement)history.Content;
+            var chart = (ChartModelBuilder.HistoryCharts)history.DataContext;
+            var bar = (Border)history.FindName("IntervalWritersBar");
+            string Text(string name) => ((TextBlock)history.FindName(name)).Text;
+            double[] Layout()
+            {
+                var size = new Size(rootPanel.Width,rootPanel.Height);
+                rootPanel.Measure(size);
+                rootPanel.Arrange(new Rect(size));
+                rootPanel.UpdateLayout();
+                var bounds = bar.TranslatePoint(new Point(),rootPanel);
+                return new[] { bounds.Y, bar.ActualHeight, ((Grid)history.FindName("HistoryPlots")).ActualHeight }
+                    .Concat(chart.Trends.SelectMany(m => new[] {m.PlotArea.Top,m.PlotArea.Height,m.PlotArea.Width})).ToArray();
+            }
+            void PointAt(int minute, bool pin = false)
+            {
+                var model = chart.Temp;
+                var x = model.Axes[0].Transform(OxyPlot.Axes.DateTimeAxis.ToDouble(now.AddMinutes(minute)));
+                history.InspectPoint(model,new Point(x,model.PlotArea.Center.Y),pin);
+            }
+            render(history,"io-loading",1256,780);
+            var baseline = Layout();
             Wait();
-            var label = ((TextBlock)history.FindName("IntervalWriters")).Text;
-            Check(label.Contains("Studio.exe") && label.Contains("09:30") && label.Contains("10:00") &&
-                label.Contains("物理磁盘"),"采样区间写入排行错误 " + label);
+            Check(Text("FileWriters").Contains("Studio.exe") && Text("DiskWriters").Contains("Studio.exe") &&
+                Text("WriterPeriod")=="09:30–10:00","采样区间写入排行错误 " + Text("WriterPeriod"));
+            Check(baseline.SequenceEqual(Layout()),"加载结束导致绘图区跳动");
             render(history,"io-history",1256,780);
+            foreach (var (w,h) in new[] { (1256,780), (956,644) })
+            {
+                render(history,"io-history-"+w,w,h);
+                var initial = Layout();
+                Check(initial[1] == 56 && chart.Trends.All(m => m.PlotArea.Height > 0),"写入排行或曲线高度异常");
+                for (int j=0;j<32;j++)
+                {
+                    PointAt(new[] {30, -120, 0, 60}[j%4]);
+                    Check(initial.SequenceEqual(Layout()),"快速滑动时绘图区尺寸或位置变化");
+                    Check(Text("FileWriters") != "…","已预读的相邻区间重复加载");
+                }
+                PointAt(30,true);
+                Check(Text("FileWriters").Contains(longName) && Text("CpuName")==longName &&
+                    initial.SequenceEqual(Layout()),"长进程名或固定选点导致抖动");
+                PointAt(30,true);
+                PointAt(-240);
+                Check(initial.SequenceEqual(Layout()),"未缓存区间加载时跳动");
+                PointAt(60);
+                Wait();
+                Check(Text("WriterPeriod") == "09:30–10:00" && Text("FileWriters").Contains("Studio.exe") &&
+                    initial.SequenceEqual(Layout()),"快速移回已有采样时显示了旧排行");
+                PointAt(-240);
+                Wait();
+                Check(Text("FileWriters")=="无达标明细" && initial.SequenceEqual(Layout()),"空排行导致抖动");
+                PointAt(60);
+            }
+            Console.WriteLine("常规及最小窗口快速滑动、加载、空档、长名称及固定选点，六图和排行几何尺寸保持不变。");
             history.Close();
             Console.WriteLine("两层隔离、机械盘、50 MB 边界、只读进程、丢失事件、90 天清理、日报、排行和跨盘对比通过。");
         }

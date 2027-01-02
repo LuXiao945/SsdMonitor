@@ -14,16 +14,38 @@ public sealed class ChartTimeline
     public (double Min, double Max)? View { get; private set; }
     public RecordEntry Latest => _records.LastOrDefault();
 
-    internal RecordEntry Previous(RecordEntry sample)
+    private int LowerBound(DateTime time)
     {
         int lo = 0, hi = _records.Count;
         while (lo < hi)
         {
             int mid = (lo + hi) / 2;
-            if (_records[mid].Time < sample.Time) lo = mid + 1;
+            if (_records[mid].Time < time) lo = mid + 1;
             else hi = mid;
         }
-        return lo > 0 && !HasGap(_records[lo - 1], sample) ? _records[lo - 1] : null;
+        return lo;
+    }
+
+    internal (DateTime Start, DateTime End) WriterInterval(RecordEntry sample)
+    {
+        int i = LowerBound(sample.Time);
+        var previous = i > 0 && !HasGap(_records[i - 1], sample) ? _records[i - 1] : sample;
+        var start = new DateTime(IoStore.Minute(previous.Time) * TimeSpan.TicksPerMinute);
+        var end = new DateTime(IoStore.Minute(sample.Time) * TimeSpan.TicksPerMinute);
+        return (start, start == end ? end.AddMinutes(1) : end);
+    }
+
+    // 只预读附近的采样，避免查看“全部”时加载整段历史。每个区间独立判断关机断点。
+    internal IEnumerable<(DateTime Start, DateTime End)> NearbyIntervals(RecordEntry sample)
+    {
+        int center = LowerBound(sample.Time);
+        var current = WriterInterval(sample);
+        for (int i = Math.Max(0, center - 64); i < Math.Min(_records.Count, center + 65); i++)
+        {
+            var interval = WriterInterval(_records[i]);
+            if (interval.Start >= current.Start.AddHours(-1) && interval.End <= current.End.AddHours(1))
+                yield return interval;
+        }
     }
 
     internal ChartTimeline(List<RecordEntry> records, double intervalSeconds)

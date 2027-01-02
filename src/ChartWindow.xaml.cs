@@ -17,9 +17,10 @@ public partial class ChartWindow : Window
     private readonly ContentControl[] _cards;
     private ChartModelBuilder.HistoryCharts _charts;
     private DateTime? _pinned;
+    private readonly DispatcherTimer _writerDelay = new() { Interval = TimeSpan.FromMilliseconds(55) };
+    private readonly Dictionary<(DateTime Start, DateTime End), (string File, string Disk)> _rankings = new();
     private RecordEntry _writerPoint;
-    private int _lookup;
-    private bool _hasIo;
+    private bool _readingWriters, _closed;
     public TranslateTransform CursorPosition { get; } = new(-2, 0);
 
     public ChartWindow(DiskInfo disk)
@@ -39,7 +40,8 @@ public partial class ChartWindow : Window
 
         _autoRefresh.Tick += (_, _) => Refresh(keepView: true);
         _autoRefresh.Start();
-        Closed += (_, _) => { _autoRefresh.Stop(); _lookup++; };
+        _writerDelay.Tick += LoadWriters;
+        Closed += (_, _) => { _closed = true; _autoRefresh.Stop(); _writerDelay.Stop(); };
         SizeChanged += (_, _) => ShowLatest();
         Refresh();
     }
@@ -87,10 +89,11 @@ public partial class ChartWindow : Window
             var charts = ChartModelBuilder.BuildCharts(records, settings.IntervalSeconds);
             if (keepView && _charts?.Timeline.View is { } view) charts.Timeline.SetView(view);
             _charts = charts;
-            _hasIo = System.IO.File.Exists(IoStore.PathFor(settings));
-            IntervalWriters.Visibility = _hasIo ? Visibility.Visible : Visibility.Collapsed;
+            IntervalWritersBar.Visibility = System.IO.File.Exists(IoStore.PathFor(settings))
+                ? Visibility.Visible : Visibility.Collapsed;
+            _writerDelay.Stop();
             _writerPoint = null;
-            _lookup++;
+            _rankings.Clear();
             DataContext = charts;
             UpdateTrends();
             TxtSummary.Text = $"{records.Count:N0} 条采样";
@@ -146,37 +149,87 @@ public partial class ChartWindow : Window
             : name switch { null => "不可用", "" => "空闲", _ => name };
     }
 
-    private async void ShowWriters(RecordEntry sample)
+    private void ShowWriters(RecordEntry sample)
     {
+        if (_closed || IntervalWritersBar.Visibility != Visibility.Visible) return;
         if (sample != null && _writerPoint == sample) return;
         _writerPoint = sample;
-        int turn = ++_lookup;
-        if (!_hasIo) return;
-        IntervalWriters.Text = sample == null ? "该时段无对应采样" : "正在读取该时段的写入排行…";
-        if (sample == null) return;
-        var previous = _charts.Timeline.Previous(sample);
-        var end = new DateTime(IoStore.Minute(sample.Time) * TimeSpan.TicksPerMinute);
-        var start = previous == null ? end : new DateTime(IoStore.Minute(previous.Time) * TimeSpan.TicksPerMinute);
-        if (start == end) end = end.AddMinutes(1);
+        _writerDelay.Stop();
+        if (sample == null)
+        {
+            WriterPeriod.Text = "无对应采样";
+            FileWriters.Text = DiskWriters.Text = "—";
+            return;
+        }
+        var interval = _charts.Timeline.WriterInterval(sample);
+        WriterPeriod.Text = $"{interval.Start:HH:mm}–{interval.End:HH:mm}";
+        if (ShowCached(interval)) return;
+        FileWriters.Text = DiskWriters.Text = "…";
+        if (!_readingWriters) _writerDelay.Start();
+    }
+
+    private bool ShowCached((DateTime Start, DateTime End) interval)
+    {
+        if (!_rankings.TryGetValue(interval, out var rank)) return false;
+        FileWriters.Text = rank.File;
+        DiskWriters.Text = rank.Disk;
+        return true;
+    }
+
+    private async void LoadWriters(object sender, EventArgs args)
+    {
+        _writerDelay.Stop();
+        if (_closed || _readingWriters || _writerPoint == null) return;
+        var sample = _writerPoint;
+        var timeline = _charts.Timeline;
+        var settings = App.Settings;
+        var disk = IoStore.Id(_disk);
+        _readingWriters = true;
         try
         {
-            await Task.Delay(105);
-            if (turn != _lookup) return;
-            var settings = App.Settings;
-            var rows = await Task.Run(() => IoStore.Query(settings, start, end, null, IoStore.Id(_disk), minutes: true));
-            if (turn != _lookup) return;
-            string Top(IoLayer layer)
+            var batch = await Task.Run(() =>
             {
-                var names = rows.Where(r => r.Layer == layer && r.Write > 0).GroupBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
-                    .Select(g => (Name:g.Key, Amount:g.Sum(x => x.Write), Cache:g.Any(x => x.CachedWrite > 0))).OrderByDescending(p => p.Amount)
-                    .Take(3).Select(p => $"{p.Name} {p.Amount / 1e6:N2} MB{(p.Cache ? "（含回写估算）" : "")}").ToArray();
-                return names.Length == 0 ? "无达标明细" : string.Join("  /  ", names);
+                var ranges = timeline.NearbyIntervals(sample).Distinct().OrderBy(r => r.Start).ToArray();
+                var rows = IoStore.Query(settings, ranges.Min(r => r.Start), ranges.Max(r => r.End),
+                    disk: disk, minutes: true);
+                // 查询按分钟升序返回。相邻采样可能共用同一分钟，不能把该分钟只分给一个点。
+                int first = 0;
+                return ranges.ToDictionary(r => r, r =>
+                {
+                    while (first < rows.Count && rows[first].Time < r.Start) first++;
+                    int last = first;
+                    while (last < rows.Count && rows[last].Time < r.End) last++;
+                    var slice = rows.GetRange(first, last - first);
+                    return (TopWriters(slice, IoLayer.File), TopWriters(slice, IoLayer.Disk));
+                });
+            });
+            if (!_closed && timeline == _charts.Timeline)
+            {
+                if (_rankings.Count + batch.Count > 512) _rankings.Clear();
+                foreach (var item in batch) _rankings[item.Key] = item.Value;
             }
-            IntervalWriters.Text = $"写入前三  {start:HH:mm}–{end:HH:mm}（按分钟）   ·   文件请求  {Top(IoLayer.File)}\n" +
-                $"物理磁盘  {Top(IoLayer.Disk)}";
-            IntervalWriters.Visibility = Visibility.Visible;
         }
-        catch { if (turn == _lookup) IntervalWriters.Text = "进程明细读取失败"; }
+        catch (Exception)
+        {
+            if (!_closed && timeline == _charts.Timeline && _writerPoint == sample)
+            {
+                FileWriters.Text = DiskWriters.Text = "进程明细读取失败";
+                return;
+            }
+        }
+        finally { _readingWriters = false; }
+
+        // 同时最多一次查询。完成时只显示鼠标当前所在的区间，丢弃已过期的选择。
+        if (!_closed && _writerPoint != null && !ShowCached(_charts.Timeline.WriterInterval(_writerPoint)))
+            _writerDelay.Start();
+    }
+
+    private static string TopWriters(List<IoRow> rows, IoLayer layer)
+    {
+        var names = rows.Where(r => r.Layer == layer && r.Write > 0).GroupBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(g => (Name:g.Key, Amount:g.Sum(x => x.Write), Cache:g.Any(x => x.CachedWrite > 0))).OrderByDescending(p => p.Amount)
+            .Take(3).Select(p => $"{p.Name} {p.Amount / 1e6:N2} MB{(p.Cache ? "（含回写估算）" : "")}").ToArray();
+        return names.Length == 0 ? "无达标明细" : string.Join("  /  ", names);
     }
 
     private void OnChartKeyDown(object sender, KeyEventArgs e)

@@ -175,12 +175,24 @@
             </ControlTemplate>
 
             <Style x:Key="Readout" TargetType="TextBlock" BasedOn="{StaticResource Heading}">
+                <Setter Property="Height" Value="19"/>
+                <Setter Property="TextWrapping" Value="NoWrap"/>
                 <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
                 <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                 <Setter Property="Margin" Value="0,4,6,0"/>
                 <Setter Property="FontSize" Value="13"/>
                 <Setter Property="Typography.NumeralAlignment" Value="Tabular"/>
                 <Setter Property="FontFamily" Value="Segoe UI Variable Display, Segoe UI, Microsoft YaHei UI"/>
+            </Style>
+            <Style x:Key="WriterLine" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="11.5"/>
+                <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+                <Setter Property="Foreground" Value="{StaticResource InkSecondary}"/>
+                <Setter Property="VerticalAlignment" Value="Center"/>
+                <Setter Property="Typography.NumeralAlignment" Value="Tabular"/>
+                <Setter Property="TextWrapping" Value="NoWrap"/>
+                <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
             </Style>
         </ResourceDictionary>
     </Window.Resources>
@@ -236,7 +248,7 @@
             </Border>
 
             <!-- 主体图表区 -->
-            <Grid Grid.Row="1" Margin="18,14,18,0">
+            <Grid x:Name="HistoryPlots" Grid.Row="1" Margin="18,14,18,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="1.95*"/>
                     <ColumnDefinition Width="*" MinWidth="352"/>
@@ -282,14 +294,29 @@
                 <DockPanel>
                     <Border DockPanel.Dock="Bottom" x:Name="IntervalWritersBar" Background="#280E2238"
                             BorderBrush="{StaticResource EdgeSubtle}" BorderThickness="1" CornerRadius="7"
-                            Padding="11,7" Margin="0,9,0,0"
-                            Visibility="{Binding Visibility, ElementName=IntervalWriters}">
-                        <TextBlock x:Name="IntervalWriters" FontSize="11.5" Foreground="{StaticResource InkSecondary}"
-                                   FontFamily="{StaticResource UiFont}" Typography.NumeralAlignment="Tabular"
-                                   LineHeight="19" TextTrimming="CharacterEllipsis"
-                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                            Height="56" Padding="11,7" Margin="0,9,0,0" ClipToBounds="True">
+                        <!-- 加载、空档和查询结果共用两条固定轨道，文字变化不能改变图表绘图区。 -->
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="168"/>
+                                <ColumnDefinition Width="76"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="写入前三 · 按分钟" Style="{StaticResource Eyebrow}"/>
+                            <TextBlock Grid.Row="1" x:Name="WriterPeriod" Style="{StaticResource WriterLine}"/>
+                            <Border Grid.Column="1" Grid.RowSpan="2" BorderBrush="{StaticResource EdgeSubtle}"
+                                    BorderThickness="1,0,0,0" Margin="0,3,0,3"/>
+                            <TextBlock Grid.Column="1" Text="文件请求" Margin="14,0,0,0" Style="{StaticResource Eyebrow}" Foreground="{StaticResource MetricWrite}"/>
+                            <TextBlock Grid.Column="1" Grid.Row="1" Text="物理磁盘" Margin="14,0,0,0" Style="{StaticResource Eyebrow}" Foreground="{StaticResource MetricRead}"/>
+                            <TextBlock Grid.Column="2" x:Name="FileWriters" Style="{StaticResource WriterLine}"/>
+                            <TextBlock Grid.Column="2" Grid.Row="1" x:Name="DiskWriters" Style="{StaticResource WriterLine}"/>
+                        </Grid>
                     </Border>
-                    <Grid>
+                    <Grid Height="40" ClipToBounds="True">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="196"/>
                             <ColumnDefinition Width="*"/>
